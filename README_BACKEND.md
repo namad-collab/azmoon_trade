@@ -59,6 +59,14 @@ npm run replay:import -- <challenge-uuid> <csv-file>
 
 The importer accepts at most 200,000 rows, uses a serializable transaction, and only operates on DRAFT/PENDING_REVIEW challenges with no accounts or participants. A failed import rolls back the replacement. All challenges, including those created by admins, remain pending review until an admin approves them after a contiguous dataset has been loaded.
 
+## Simulated trade engine
+
+Trade requests never accept an entry or exit price from the browser. Opening and closing use the close of the most recently delivered challenge replay candle (replayCursor - 1). The server validates ownership, account/challenge state, quantity precision and the current challenge-day baseline inside a serializable transaction.
+
+On every replay step the server marks open positions to the new candle close, calculates gross unrealized P&L with fixed-point arithmetic, updates account equity, and evaluates daily loss, total loss, floating loss, profit target and maximum open positions. The daily baseline for a replay day is captured from the previous delivered close (or initial balance for the first candle) when the first candle of that day is reached; the baseline is immutable for that account/day. A PASSED or FAILED result is terminal and liquidates remaining simulated positions at that already-delivered candle close.
+
+Limitations: this is a simplified educational simulator. P&L is gross price-difference times quantity; fees, spreads, contract multipliers, leverage, financing, margin, slippage, tick sizes and instrument-specific conventions are not modeled. Stop-loss/take-profit automation and partial fills are not implemented. Do not interpret these results as broker execution or real-money risk controls.
+
 ## Challenge risk calculation (simulation only)
 
 `src/lib/risk-math.js` contains a pure fixed-point evaluator. Monetary inputs must be decimal strings with at most two fractional digits; percentage inputs must be decimal strings with at most three fractional digits. It reports daily loss against the supplied daily-baseline equity, total loss against initial balance, floating loss as balance minus equity, profit target progress, and maximum open-position breaches. A limit is reached at equality. A breached loss/position rule takes precedence over a reached profit target.
