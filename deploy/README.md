@@ -40,7 +40,20 @@ Verify `https://YOUR_DOMAIN/api/health` returns HTTP 200 with `status=ok` and `d
 
 ## Create the first administrator
 
-The public registration endpoint intentionally cannot grant ADMIN. Register a normal account through the site first. Then use the one-time bootstrap procedure described in the repository README after the admin bootstrap script is added. Never place admin credentials in source control or in the public application environment.
+The public registration endpoint intentionally cannot grant ADMIN. Create the first administrator directly with the guarded one-time script. From a trusted SSH shell on the server:
+
+```bash
+read -r -p "Admin email: " ADMIN_EMAIL
+read -r -p "Admin display name: " ADMIN_DISPLAY_NAME
+read -r -s -p "Admin password (12+ characters): " ADMIN_PASSWORD
+printf '\\n'
+export ADMIN_EMAIL ADMIN_DISPLAY_NAME ADMIN_PASSWORD
+docker compose --env-file .env.production -f deploy/compose.production.yml exec \\
+  -e ADMIN_EMAIL -e ADMIN_DISPLAY_NAME -e ADMIN_PASSWORD app npm run admin:bootstrap
+unset ADMIN_EMAIL ADMIN_DISPLAY_NAME ADMIN_PASSWORD
+```
+
+The command refuses to run if an administrator already exists. Never put admin credentials in source control, the public application environment, or shell history.
 
 ## Backups and maintenance
 
