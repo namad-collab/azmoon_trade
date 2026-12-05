@@ -10,7 +10,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "test": "node --test"
+    "test": "node --test",
+    "replay:import": "node scripts/import-challenge-replay.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
