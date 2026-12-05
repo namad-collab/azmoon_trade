@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { validateDailyRiskBaselineInput } from "./risk-baseline-validation.js";
 
 /**
  * Persist the first trusted equity snapshot for an account/calendar day.
@@ -14,15 +15,7 @@ export async function persistDailyRiskBaseline(
     actorUserId?: string;
   },
 ) {
-  if (!/^[0-9a-f-]{36}$/i.test(input.accountId)) {
-    throw new TypeError("accountId must be a UUID");
-  }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.dayKey)) {
-    throw new TypeError("dayKey must use YYYY-MM-DD format");
-  }
-  if (!/^\d+(?:\.\d{1,2})?$/.test(input.baselineEquity)) {
-    throw new TypeError("baselineEquity must be a non-negative decimal string with at most 2 decimals");
-  }
+  validateDailyRiskBaselineInput(input);
 
   const created = await tx.dailyRiskBaseline.createMany({
     data: [{
