@@ -17,6 +17,13 @@ export async function POST(request: NextRequest) {
   const blocked = rejectCrossOriginMutation(request);
   if (blocked) return blocked;
 
+  if (process.env.REGISTRATION_ENABLED !== "true") {
+    return NextResponse.json(
+      { error: "ثبت‌نام کاربران در حال حاضر غیرفعال است." },
+      { status: 403 },
+    );
+  }
+
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
