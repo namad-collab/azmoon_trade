@@ -98,6 +98,7 @@ model Challenge {
   reviewer            User?                  @relation("ChallengeReviewer", fields: [reviewedById], references: [id])
   participants        ChallengeParticipant[]
   accounts            Account[]
+  replayCandles       ChallengeReplayCandle[]
 
   @@index([status, startsAt, endsAt])
   @@index([createdById, createdAt])
@@ -177,6 +178,25 @@ model TradeEvent {
   trade       Trade    @relation(fields: [tradeId], references: [id])
 
   @@index([tradeId, createdAt])
+}
+
+// Immutable, challenge-scoped replay source. sequence is the only cursor order
+// exposed to participants; candle rows are copied into this table by a trusted
+// data-import process before a challenge is published.
+model ChallengeReplayCandle {
+  challengeId String    @db.Uuid
+  sequence    Int
+  openedAt    DateTime
+  open        Decimal   @db.Decimal(20, 10)
+  high        Decimal   @db.Decimal(20, 10)
+  low         Decimal   @db.Decimal(20, 10)
+  close       Decimal   @db.Decimal(20, 10)
+  volume      Decimal?  @db.Decimal(24, 8)
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@id([challengeId, sequence])
+  @@unique([challengeId, openedAt])
+  @@index([challengeId, openedAt])
 }
 
 model MarketCandle {
