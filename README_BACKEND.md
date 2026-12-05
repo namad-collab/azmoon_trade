@@ -18,7 +18,7 @@ This branch introduces the first server-side foundation for Azmoon Trade.
 6. Start the app: `npm run dev`.
 
 ## Tests
-Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, timezone-aware risk-day, daily-baseline input-validation, replay CSV validation, simulation snapshot, and hidden price-scale normalization unit tests. Run `npm run test:integration` against a migrated PostgreSQL database to verify concurrent enrollment uniqueness, daily-baseline uniqueness, and replay-sequence contiguity checks. CI runs both unit and database integration tests before the production build.
+Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, timezone-aware risk-day, daily-baseline input-validation, replay CSV validation, simulation snapshot, final-return percentage precision, and hidden price-scale normalization unit tests. Run `npm run test:integration` against a migrated PostgreSQL database to verify concurrent enrollment uniqueness, daily-baseline uniqueness, and replay-sequence contiguity checks. CI runs both unit and database integration tests before the production build.
 
 ## API
 - `GET /api/health`
@@ -71,7 +71,7 @@ A complete initial PostgreSQL baseline migration is now included. CI runs `prism
 
 Trade requests never accept an entry or exit price from the browser. Opening and closing use the close of the most recently delivered challenge replay candle (replayCursor - 1). The server validates ownership, account/challenge state, quantity precision and the current challenge-day baseline inside a serializable transaction.
 
-On every replay step the server marks open positions to the new candle close, calculates gross unrealized P&L with fixed-point arithmetic, updates account equity, and evaluates daily loss, total loss, floating loss, profit target and maximum open positions. The daily baseline for a replay day is captured from the previous delivered close (or initial balance for the first candle) when the first candle of that day is reached; the baseline is immutable for that account/day. A PASSED or FAILED result is terminal and liquidates remaining simulated positions at that already-delivered candle close.
+On every replay step the server marks open positions to the new candle close, calculates gross unrealized P&L with fixed-point arithmetic, updates account equity, and evaluates daily loss, total loss, floating loss, profit target and maximum open positions. The daily baseline for a replay day is captured from the previous delivered close (or initial balance for the first candle) when the first candle of that day is reached; the baseline is immutable for that account/day. A PASSED or FAILED result is terminal and liquidates remaining simulated positions at that already-delivered candle close. Terminal participant records persist the final return percentage, rounded to four decimal places, for later result reporting.
 
 Limitations: this is a simplified educational simulator. P&L is gross price-difference times quantity; fees, spreads, contract multipliers, leverage, financing, margin, slippage, tick sizes and instrument-specific conventions are not modeled. Risk is evaluated at replay candle closes; intrabar excursions are not evaluated. Stop-loss/take-profit automation and partial fills are not implemented. Do not interpret these results as broker execution or real-money risk controls.
 
