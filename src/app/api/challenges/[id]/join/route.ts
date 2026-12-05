@@ -12,12 +12,12 @@ export async function POST(_request:Request,context:{params:Promise<{id:string}>
  if(existing) return NextResponse.json({error:"قبلاً در این آزمون ثبت‌نام کرده‌اید."},{status:409});
  try {
   const result=await prisma.$transaction(async tx=>{
-   const account=await tx.account.create({data:{userId:user.id,challengeId:id,mode:"EXAM",initialBalance:challenge.startingBalance,balance:challenge.startingBalance,equity:challenge.startingBalance}});
+   const account=await tx.account.create({data:{userId:user.id,challengeId:id,mode:"EXAM",initialBalance:challenge.startingBalance,balance:challenge.startingBalance,equity:challenge.startingBalance,replaySymbol:challenge.symbol,replayTimeframe:challenge.allowedTimeframes[0],replayCursor:0}});
    const participant=await tx.challengeParticipant.create({data:{challengeId:id,userId:user.id,accountId:account.id,status:"ACTIVE"}});
    await tx.auditLog.create({data:{actorUserId:user.id,action:"CHALLENGE_JOINED",entityType:"Challenge",entityId:id}});
    return {account,participant};
   });
-  return NextResponse.json(result,{status:201});
+  return NextResponse.json({account:{id:result.account.id,mode:result.account.mode,status:result.account.status,initialBalance:result.account.initialBalance,balance:result.account.balance,equity:result.account.equity},participant:result.participant},{status:201});
  } catch {
   return NextResponse.json({error:"ثبت‌نام انجام نشد؛ ممکن است قبلاً در آزمون عضو شده باشید."},{status:409});
  }
