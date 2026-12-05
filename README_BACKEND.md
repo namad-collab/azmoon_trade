@@ -19,18 +19,24 @@ This branch introduces the first server-side foundation for Azmoon Trade.
 
 ## API
 - `GET /api/health`
-- `POST /api/auth/register`
-- `POST /api/auth/login`
-- `POST /api/auth/logout`
-- `GET /api/auth/me`
-- `GET /api/challenges` — public published/running challenges
-- `POST /api/challenges` — approved organizer/admin challenge submission
-- `POST /api/admin/challenges/:id/review` — admin approval/rejection
+- `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
+- `POST /api/organizer/request`
+- `GET /api/challenges`, `POST /api/challenges`
+- `POST /api/challenges/:id/join`
+- `GET /api/admin/organizers/pending`
+- `POST /api/admin/users/:id/approve-organizer`
+- `GET /api/admin/challenges/pending`
+- `POST /api/admin/challenges/:id/review`
+- `POST /api/accounts/:id/replay/step` — advances exactly one server-held historical candle for the authenticated exam account
+
+## Replay safety
+The replay cursor, symbol and timeframe are stored server-side. The endpoint returns at most one candle per request, checks account ownership and challenge schedule, applies a short step interval, and omits hidden symbol/timeframe metadata from the response. The MarketCandle table must be populated with licensed historical data before this endpoint can serve charts.
+
+This is an initial replay primitive, not a finished anti-cheat system. hidePriceScale is stored but not yet enforced; chart prices may still reveal the underlying instrument. A production deployment also needs stronger request throttling, concurrency/load testing, immutable audit retention, replay session policies, and server-side trade execution/risk validation.
 
 ## Security and remaining work
-- The browser-only prototype in `index.html` is not connected to this backend.
+- The browser-only prototype in index.html is not connected to this backend.
 - Public registration always creates a regular USER; never grant ADMIN through public input.
 - Add rate limiting, email verification, password reset, CSRF/origin protection, automated tests and monitoring before public launch.
-- The challenge listing intentionally omits symbol/timeframe fields for all public responses at this stage. Participant-specific allowed chart data must be served by a server-controlled replay API.
 - Never send future market candles or hidden exam metadata to a participant browser. Server must own replay cursor, fills, risk checks and leaderboard calculations.
 - Use HTTPS and a strong unique JWT secret in production.
