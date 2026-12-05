@@ -8,6 +8,7 @@ import { getRiskDayKey } from "@/lib/risk-day.js";
 import { calculateAccountSnapshot } from "@/lib/simulation-engine.js";
 import { evaluateChallengeRisk } from "@/lib/risk-math.js";
 import { calculateTradePnl } from "@/lib/trade-math.js";
+import { normalizePriceForHiddenScale } from "@/lib/price-display.js";
 
 const schema = z.object({
   side: z.enum(["LONG", "SHORT"]),
@@ -104,6 +105,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         return { error: "وضعیت فعلی حساب اجازهٔ گشودن موقعیت جدید را نمی‌دهد؛ کندل بعدی وضعیت آزمون را نهایی می‌کند.", status: 409 as const };
       }
 
+      let displayEntryPrice = mark.close.toString();
+      if (challenge.hidePriceScale) {
+        const reference = await tx.challengeReplayCandle.findUnique({
+          where: { challengeId_sequence: { challengeId: challenge.id, sequence: 0 } },
+          select: { close: true },
+        });
+        if (!reference) return { error: "مبنای نمایش قیمت در دسترس نیست.", status: 409 as const };
+        displayEntryPrice = normalizePriceForHiddenScale(mark.close.toString(), reference.close.toString());
+      }
+
       const trade = await tx.trade.create({
         data: {
           accountId,
@@ -140,7 +151,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           id: trade.id,
           side: trade.side,
           quantity: trade.quantity.toString(),
-          entryPrice: trade.entryPrice.toString(),
+          entryPrice: displayEntryPrice,
           status: trade.status,
           openedAt: trade.openedAt.toISOString(),
         },
