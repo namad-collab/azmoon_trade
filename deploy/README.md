@@ -19,7 +19,7 @@ cp .env.production.example .env.production
 openssl rand -hex 32
 ```
 
-Generate two independent random values and put one in `POSTGRES_PASSWORD` and the other in `JWT_SECRET`. Set `DOMAIN` and `ACME_EMAIL` to your real domain and operational email. Keep `.env.production` private; it is excluded from Docker build context and must never be committed.
+Generate two independent random values and put one in `POSTGRES_PASSWORD` and the other in `JWT_SECRET`. Set `DOMAIN` and `ACME_EMAIL` to your real domain and operational email. Keep `REGISTRATION_ENABLED=false` until the supervised beta is ready; switch it to `true` only when you intentionally open registration, then recreate the app service. Keep `.env.production` private; it is excluded from Docker build context and must never be committed.
 
 The database password should remain hexadecimal so it can be embedded safely in `DATABASE_URL` without URL-encoding ambiguity.
 
