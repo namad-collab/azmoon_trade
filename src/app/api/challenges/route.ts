@@ -1,3 +1,4 @@
+import { rejectCrossOriginMutation } from "@/lib/request-security";
 import { NextRequest,NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
@@ -8,6 +9,7 @@ export async function GET(){
  return NextResponse.json({challenges});
 }
 export async function POST(request:NextRequest){
+ const blocked=rejectCrossOriginMutation(request); if(blocked) return blocked;
  const user=await getCurrentUser();
  if(!user) return NextResponse.json({error:"ابتدا وارد حساب شوید."},{status:401});
  if(user.role!=="ADMIN" && !(user.role==="ORGANIZER" && user.organizerApprovedAt)) return NextResponse.json({error:"برای ایجاد آزمون باید برگزارکننده تأییدشده باشید."},{status:403});
