@@ -7,6 +7,7 @@ import { getRiskDayKey } from "@/lib/risk-day.js";
 import { calculateAccountSnapshot, centsToMoney, moneyToCents } from "@/lib/simulation-engine.js";
 import { evaluateChallengeRisk } from "@/lib/risk-math.js";
 import { calculateTradePnl } from "@/lib/trade-math.js";
+import { normalizePriceForHiddenScale } from "@/lib/price-display.js";
 
 export async function POST(
   request: NextRequest,
@@ -180,8 +181,18 @@ export async function POST(
         });
       }
 
+      let displayExitPrice = mark.close.toString();
+      if (challenge.hidePriceScale) {
+        const reference = await tx.challengeReplayCandle.findUnique({
+          where: { challengeId_sequence: { challengeId: challenge.id, sequence: 0 } },
+          select: { close: true },
+        });
+        if (!reference) return { error: "مبنای نمایش قیمت در دسترس نیست.", status: 409 as const };
+        displayExitPrice = normalizePriceForHiddenScale(mark.close.toString(), reference.close.toString());
+      }
+
       return {
-        trade: { id: tradeId, status: "CLOSED", exitPrice: mark.close.toString(), realizedPnl, closedAt: now.toISOString() },
+        trade: { id: tradeId, status: "CLOSED", exitPrice: displayExitPrice, realizedPnl, closedAt: now.toISOString() },
         account: { balance: finalBalance, equity: finalEquity, status: nextStatus },
         risk,
       };
