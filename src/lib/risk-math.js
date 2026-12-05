@@ -68,6 +68,20 @@ function reachedPercentLimit(amountCents, baseCents, percentMilli) {
  *
  * @returns {{status:"ACTIVE"|"PASSED"|"FAILED", breachedRules:string[], metrics:object}}
  */
+/**
+ * @param {{
+ *   initialBalance: string,
+ *   dailyBaselineEquity: string,
+ *   balance: string,
+ *   equity: string,
+ *   profitTargetPct: string,
+ *   dailyLossLimitPct: string,
+ *   totalLossLimitPct: string,
+ *   floatingRiskLimitPct?: string | null,
+ *   maxOpenPositions?: number | null,
+ *   openPositions?: number
+ * }} input
+ */
 export function evaluateChallengeRisk({
   initialBalance,
   dailyBaselineEquity,
