@@ -18,7 +18,7 @@ This branch introduces the first server-side foundation for Azmoon Trade.
 6. Start the app: `npm run dev`.
 
 ## Tests
-Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, timezone-aware risk-day, daily-baseline input-validation, and replay CSV validation unit tests. CI runs these tests before the production build.
+Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, timezone-aware risk-day, daily-baseline input-validation, replay CSV validation, simulation snapshot, and hidden price-scale normalization unit tests. CI runs these tests before the production build.
 
 ## API
 - `GET /api/health`
