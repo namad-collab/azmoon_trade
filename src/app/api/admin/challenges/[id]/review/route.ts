@@ -1,9 +1,11 @@
+import { rejectCrossOriginMutation } from "@/lib/request-security";
 import { NextRequest,NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 const schema=z.object({decision:z.enum(["approve","reject"])});
 export async function POST(request:NextRequest,context:{params:Promise<{id:string}>}){
+ const blocked=rejectCrossOriginMutation(request); if(blocked) return blocked;
  const user=await getCurrentUser();
  if(!user || user.role!=="ADMIN") return NextResponse.json({error:"دسترسی مدیر لازم است."},{status:403});
  const {id}=await context.params;
