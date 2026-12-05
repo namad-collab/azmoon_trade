@@ -280,7 +280,7 @@ export default function ManagementPanel({
           <div style={{ gridColumn: "1 / -1", display: "flex", flexWrap: "wrap", gap: 16 }}>
             <label><input type="checkbox" checked={hideSymbol} onChange={(e) => setHideSymbol(e.target.checked)} /> مخفی‌کردن نام نماد</label>
             <label><input type="checkbox" checked={hideTimeframe} onChange={(e) => setHideTimeframe(e.target.checked)} /> مخفی‌کردن تایم‌فریم</label>
-            <label><input type="checkbox" checked={hidePriceScale} onChange={(e) => setHidePriceScale(e.target.checked)} /> تنظیم مخفی‌سازی مقیاس قیمت (فعلاً اعمال نمی‌شود)</label>
+            <label><input type="checkbox" checked={hidePriceScale} onChange={(e) => setHidePriceScale(e.target.checked)} /> نمایش قیمت به‌صورت شاخص نسبی (مبنای کندل اول = ۱۰۰)</label>
           </div>
           <button type="submit" disabled={busy || timeframes.length === 0} style={{ ...actionStyle, gridColumn: "1 / -1" }}>ایجاد و ارسال برای بررسی</button>
         </form>
