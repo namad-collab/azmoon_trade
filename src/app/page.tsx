@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import ManagementPanel from "@/components/management-panel";
 
-type User = { id: string; email: string; displayName: string; role: string };
+type User = { id: string; email: string; displayName: string; role: string; organizerApprovedAt?: string | null };
 type Challenge = {
   id: string;
   title: string;
@@ -426,6 +427,13 @@ export default function Home() {
               </div>
             )}
           </section>
+
+          <ManagementPanel
+            user={user}
+            onNotice={setNotice}
+            onError={setError}
+            onUserUpdate={(update) => setUser((current) => current ? { ...current, ...update } : current)}
+          />
 
           <section style={panelStyle}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
