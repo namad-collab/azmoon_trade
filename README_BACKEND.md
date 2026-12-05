@@ -81,7 +81,7 @@ Important boundaries:
 - The helper is not yet wired into trade execution or account status transitions. It is not a production risk-control system and must not be used for real-money trading.
 
 ## Security and remaining work
-- The Next.js home dashboard at `/` is connected to authentication, challenge, replay and simulated trade APIs. The legacy `index.html` remains a static prototype; organizer/admin management screens and a full chart visualization are not yet implemented.
+- The Next.js home dashboard at `/` is connected to authentication, challenge, replay and simulated trade APIs. Organizer request, challenge creation and admin review panels are also available in the dashboard. The legacy `index.html` remains a static prototype; a full interactive candlestick chart is not yet implemented.
 - Challenge review uses a conditional state transition inside a serializable transaction so only one reviewer can approve/reject a pending challenge; review queues and public challenge listings are capped at 100 records per response, and expired challenges are omitted from the public listing.
 - Replay step reads challenge-scoped candles by exact sequence and distinguishes serialization conflicts (409) from unexpected server failures (500). Challenge creation always enters `PENDING_REVIEW`; admin approval is blocked until the replay dataset is contiguous from sequence zero. Hiding symbol metadata does not make OHLC values anonymous, and `hidePriceScale` is not enforced by this API.
 - Public registration always creates a regular USER; never grant ADMIN through public input.
