@@ -51,7 +51,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
     return NextResponse.json({ challenge });
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+      return NextResponse.json({ error: "درخواست هم‌زمانی رخ داد؛ دوباره تلاش کنید." }, { status: 409 });
+    }
     console.error("Challenge review failed", error);
-    return NextResponse.json({ error: "بررسی آزمون انجام نشد؛ دوباره تلاش کنید." }, { status: 409 });
+    return NextResponse.json({ error: "بررسی آزمون انجام نشد؛ خطای داخلی رخ داده است." }, { status: 500 });
   }
 }
