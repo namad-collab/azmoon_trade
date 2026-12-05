@@ -21,6 +21,8 @@ jobs:
         run: npx prisma generate
         env:
           DATABASE_URL: postgresql://ci:ci@localhost:5432/azmoon_trade
+      - name: Run unit tests
+        run: npm test
       - name: Build application
         run: npm run build
         env:
