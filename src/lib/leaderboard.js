@@ -13,7 +13,8 @@ export function rankLeaderboardEntries(entries) {
     if (!entry || typeof entry.accountId !== "string" ||
         typeof entry.equity !== "string" ||
         typeof entry.initialBalance !== "string" ||
-        typeof entry.status !== "string") {
+        typeof entry.status !== "string" ||
+        typeof entry.registeredAt !== "string") {
       throw new TypeError("leaderboard entry is malformed");
     }
     return {
