@@ -80,7 +80,7 @@ export async function POST(
       });
       const snapshot = calculateAccountSnapshot({
         balance: newBalance,
-        openTrades: remainingTrades,
+        openTrades: remainingTrades.map((trade) => ({ ...trade, entryPrice: trade.entryPrice.toString(), quantity: trade.quantity.toString() })),
         markPrice: mark.close.toString(),
       });
       const risk = evaluateChallengeRisk({
