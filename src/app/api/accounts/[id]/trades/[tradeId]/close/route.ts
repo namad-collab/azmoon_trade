@@ -96,6 +96,35 @@ export async function POST(
         openPositions: remainingTrades.length,
       });
       const nextStatus = risk.status === "PASSED" ? "PASSED" : risk.status === "FAILED" ? "FAILED" : "ACTIVE";
+      let finalBalance = snapshot.balance;
+      let finalEquity = snapshot.equity;
+
+      if (nextStatus !== "ACTIVE" && remainingTrades.length > 0) {
+        let remainingPnl = 0n;
+        for (const openTrade of remainingTrades) {
+          const pnl = calculateTradePnl({
+            side: openTrade.side,
+            entryPrice: openTrade.entryPrice.toString(),
+            markPrice: mark.close.toString(),
+            quantity: openTrade.quantity.toString(),
+          });
+          remainingPnl += moneyToCents(pnl);
+          await tx.trade.update({
+            where: { id: openTrade.id },
+            data: { status: "CLOSED", exitPrice: mark.close, realizedPnl: pnl, closedAt: now },
+          });
+          await tx.tradeEvent.create({
+            data: {
+              tradeId: openTrade.id,
+              actorUserId: user.id,
+              eventType: "AUTO_CLOSED_ON_TERMINAL",
+              payload: { exitPrice: mark.close.toString(), realizedPnl: pnl, reason: nextStatus },
+            },
+          });
+        }
+        finalBalance = centsToMoney(moneyToCents(snapshot.balance) + remainingPnl);
+        finalEquity = finalBalance;
+      }
 
       const closed = await tx.trade.updateMany({
         where: { id: tradeId, accountId, status: "OPEN" },
@@ -110,7 +139,7 @@ export async function POST(
 
       await tx.account.update({
         where: { id: accountId },
-        data: { balance: snapshot.balance, equity: snapshot.equity, status: nextStatus },
+        data: { balance: finalBalance, equity: finalEquity, status: nextStatus },
       });
       await tx.tradeEvent.create({
         data: {
@@ -120,8 +149,8 @@ export async function POST(
           payload: {
             exitPrice: mark.close.toString(),
             realizedPnl,
-            balance: snapshot.balance,
-            equity: snapshot.equity,
+            balance: finalBalance,
+            equity: finalEquity,
           },
         },
       });
@@ -153,7 +182,7 @@ export async function POST(
 
       return {
         trade: { id: tradeId, status: "CLOSED", exitPrice: mark.close.toString(), realizedPnl, closedAt: now.toISOString() },
-        account: { balance: snapshot.balance, equity: snapshot.equity, status: nextStatus },
+        account: { balance: finalBalance, equity: finalEquity, status: nextStatus },
         risk,
       };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
