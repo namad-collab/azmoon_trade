@@ -52,6 +52,16 @@ export async function POST(
       });
       if (!mark) return { error: "قیمت معتبر بازپخش در دسترس نیست.", status: 409 as const };
 
+      let displayExitPrice = mark.close.toString();
+      if (challenge.hidePriceScale) {
+        const reference = await tx.challengeReplayCandle.findUnique({
+          where: { challengeId_sequence: { challengeId: challenge.id, sequence: 0 } },
+          select: { close: true },
+        });
+        if (!reference) return { error: "مبنای نمایش قیمت در دسترس نیست.", status: 409 as const };
+        displayExitPrice = normalizePriceForHiddenScale(mark.close.toString(), reference.close.toString());
+      }
+
       const trade = await tx.trade.findFirst({
         where: { id: tradeId, accountId, status: "OPEN" },
       });
@@ -179,16 +189,6 @@ export async function POST(
             metadata: { breachedRules: risk.breachedRules, metrics: risk.metrics },
           },
         });
-      }
-
-      let displayExitPrice = mark.close.toString();
-      if (challenge.hidePriceScale) {
-        const reference = await tx.challengeReplayCandle.findUnique({
-          where: { challengeId_sequence: { challengeId: challenge.id, sequence: 0 } },
-          select: { close: true },
-        });
-        if (!reference) return { error: "مبنای نمایش قیمت در دسترس نیست.", status: 409 as const };
-        displayExitPrice = normalizePriceForHiddenScale(mark.close.toString(), reference.close.toString());
       }
 
       return {
