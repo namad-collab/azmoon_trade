@@ -1,49 +1,182 @@
 import { rejectCrossOriginMutation } from "@/lib/request-security";
-import { NextRequest,NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getRiskDayKey } from "@/lib/risk-day.js";
+import { persistDailyRiskBaseline } from "@/lib/risk-baseline";
+import { calculateAccountSnapshot } from "@/lib/simulation-engine.js";
+import { evaluateChallengeRisk } from "@/lib/risk-math.js";
 
-export async function POST(request:NextRequest,context:{params:Promise<{id:string}>}){
- const blocked=rejectCrossOriginMutation(request); if(blocked) return blocked;
- const user=await getCurrentUser();
- if(!user) return NextResponse.json({error:"ابتدا وارد حساب شوید."},{status:401});
- const {id}=await context.params;
- const now=new Date();
- try {
-  const result=await prisma.$transaction(async tx=>{
-   const account=await tx.account.findFirst({
-    where:{id,userId:user.id,mode:"EXAM",status:"ACTIVE"},
-    include:{challenge:true}
-   });
-   if(!account || !account.challenge) return {error:"حساب آزمون فعال یافت نشد.",status:404 as const};
-   const challenge=account.challenge;
-   if(!["PUBLISHED","RUNNING"].includes(challenge.status) || challenge.startsAt>now || challenge.endsAt<=now) return {error:"این آزمون در حال حاضر فعال نیست.",status:409 as const};
-   if(!account.replaySymbol || !account.replayTimeframe) return {error:"تنظیمات بازپخش حساب ناقص است.",status:409 as const};
-   if(account.lastReplayStepAt && now.getTime()-account.lastReplayStepAt.getTime()<350) return {error:"برای دریافت کندل بعدی کمی صبر کنید.",status:429 as const};
-   const candle=await tx.challengeReplayCandle.findUnique({
-    where:{challengeId_sequence:{challengeId:challenge.id,sequence:account.replayCursor}}
-   });
-   if(!candle) return {error:"به انتهای داده‌های این آزمون رسیده‌اید.",status:404 as const};
-   const advanced=await tx.account.updateMany({
-    where:{id:account.id,userId:user.id,replayCursor:account.replayCursor},
-    data:{replayCursor:{increment:1},lastReplayStepAt:now}
-   });
-   if(advanced.count!==1) return {error:"وضعیت بازپخش تغییر کرده است؛ دوباره تلاش کنید.",status:409 as const};
-   await tx.auditLog.create({data:{actorUserId:user.id,action:"REPLAY_CANDLE_ADVANCED",entityType:"Account",entityId:account.id,metadata:{cursor:account.replayCursor}}});
-   return {
-    candle:{time:candle.openedAt.toISOString(),open:candle.open.toString(),high:candle.high.toString(),low:candle.low.toString(),close:candle.close.toString(),volume:candle.volume?.toString()??null},
-    cursor:account.replayCursor+1,
-    display:{symbol:challenge.hideSymbol?null:challenge.symbol,timeframe:challenge.hideTimeframe?null:account.replayTimeframe}
-   };
-  },{isolationLevel:"Serializable"});
-  if("error" in result) return NextResponse.json({error:result.error},{status:result.status});
-  return NextResponse.json(result);
- } catch (error) {
-  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
-   return NextResponse.json({error:"درخواست هم‌زمانی رخ داد؛ دوباره تلاش کنید."},{status:409});
+export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  const blocked = rejectCrossOriginMutation(request);
+  if (blocked) return blocked;
+
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "ابتدا وارد حساب شوید." }, { status: 401 });
+
+  const { id } = await context.params;
+  const now = new Date();
+
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      const account = await tx.account.findFirst({
+        where: { id, userId: user.id, mode: "EXAM", status: "ACTIVE" },
+        include: { challenge: true },
+      });
+      if (!account?.challenge) {
+        return { error: "حساب آزمون فعال یافت نشد.", status: 404 as const };
+      }
+
+      const challenge = account.challenge;
+      if (
+        !["PUBLISHED", "RUNNING"].includes(challenge.status) ||
+        challenge.startsAt > now ||
+        challenge.endsAt <= now
+      ) {
+        return { error: "این آزمون در حال حاضر فعال نیست.", status: 409 as const };
+      }
+      if (!account.replaySymbol || !account.replayTimeframe) {
+        return { error: "تنظیمات بازپخش حساب ناقص است.", status: 409 as const };
+      }
+      if (account.lastReplayStepAt && now.getTime() - account.lastReplayStepAt.getTime() < 350) {
+        return { error: "برای دریافت کندل بعدی کمی صبر کنید.", status: 429 as const };
+      }
+
+      const candle = await tx.challengeReplayCandle.findUnique({
+        where: {
+          challengeId_sequence: {
+            challengeId: challenge.id,
+            sequence: account.replayCursor,
+          },
+        },
+      });
+      if (!candle) return { error: "به انتهای داده‌های این آزمون رسیده‌اید.", status: 404 as const };
+
+      const openTrades = await tx.trade.findMany({
+        where: { accountId: account.id, status: "OPEN" },
+        select: { id: true, side: true, entryPrice: true, quantity: true },
+      });
+
+      // Reconstruct the equity immediately before this candle from the previous
+      // replay close. Sequence zero starts at the account's initial balance.
+      let boundaryEquity = account.balance.toString();
+      if (account.replayCursor > 0) {
+        const previousCandle = await tx.challengeReplayCandle.findUnique({
+          where: {
+            challengeId_sequence: {
+              challengeId: challenge.id,
+              sequence: account.replayCursor - 1,
+            },
+          },
+          select: { close: true },
+        });
+        if (!previousCandle) {
+          return { error: "توالی داده‌های بازپخش ناقص است.", status: 409 as const };
+        }
+        boundaryEquity = calculateAccountSnapshot({
+          balance: account.balance.toString(),
+          openTrades,
+          markPrice: previousCandle.close.toString(),
+        }).equity;
+      }
+
+      const dayKey = getRiskDayKey(candle.openedAt, challenge.riskTimeZone);
+      const { baseline } = await persistDailyRiskBaseline(tx, {
+        accountId: account.id,
+        dayKey,
+        baselineEquity: boundaryEquity,
+        actorUserId: user.id,
+      });
+
+      const snapshot = calculateAccountSnapshot({
+        balance: account.balance.toString(),
+        openTrades,
+        markPrice: candle.close.toString(),
+      });
+      const risk = evaluateChallengeRisk({
+        initialBalance: account.initialBalance.toString(),
+        dailyBaselineEquity: baseline.baselineEquity.toString(),
+        balance: snapshot.balance,
+        equity: snapshot.equity,
+        profitTargetPct: challenge.profitTargetPct.toString(),
+        dailyLossLimitPct: challenge.dailyLossLimitPct.toString(),
+        totalLossLimitPct: challenge.totalLossLimitPct.toString(),
+        floatingRiskLimitPct: challenge.floatingRiskLimitPct?.toString() ?? null,
+        maxOpenPositions: challenge.maxOpenPositions,
+        openPositions: openTrades.length,
+      });
+
+      const nextStatus = risk.status === "PASSED" ? "PASSED" : risk.status === "FAILED" ? "FAILED" : "ACTIVE";
+      await tx.account.update({
+        where: { id: account.id },
+        data: {
+          balance: snapshot.balance,
+          equity: snapshot.equity,
+          replayCursor: { increment: 1 },
+          lastReplayStepAt: now,
+          status: nextStatus,
+        },
+      });
+
+      if (nextStatus !== "ACTIVE") {
+        await tx.challengeParticipant.updateMany({
+          where: { accountId: account.id },
+          data: { status: nextStatus },
+        });
+        await tx.auditLog.create({
+          data: {
+            actorUserId: user.id,
+            action: nextStatus === "PASSED" ? "ACCOUNT_PASSED" : "ACCOUNT_FAILED",
+            entityType: "Account",
+            entityId: account.id,
+            metadata: {
+              cursor: account.replayCursor,
+              breachedRules: risk.breachedRules,
+              metrics: risk.metrics,
+            },
+          },
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          actorUserId: user.id,
+          action: "REPLAY_CANDLE_ADVANCED",
+          entityType: "Account",
+          entityId: account.id,
+          metadata: { cursor: account.replayCursor, dayKey },
+        },
+      });
+
+      return {
+        candle: {
+          time: candle.openedAt.toISOString(),
+          open: candle.open.toString(),
+          high: candle.high.toString(),
+          low: candle.low.toString(),
+          close: candle.close.toString(),
+          volume: candle.volume?.toString() ?? null,
+        },
+        cursor: account.replayCursor + 1,
+        display: {
+          symbol: challenge.hideSymbol ? null : challenge.symbol,
+          timeframe: challenge.hideTimeframe ? null : account.replayTimeframe,
+        },
+        account: { balance: snapshot.balance, equity: snapshot.equity, status: nextStatus },
+        risk,
+      };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    if ("error" in result) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+    return NextResponse.json(result);
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+      return NextResponse.json({ error: "درخواست هم‌زمانی رخ داد؛ دوباره تلاش کنید." }, { status: 409 });
+    }
+    console.error("Replay step failed", error);
+    return NextResponse.json({ error: "پیشروی نمودار انجام نشد؛ خطای داخلی رخ داده است." }, { status: 500 });
   }
-  console.error("Replay step failed", error);
-  return NextResponse.json({error:"پیشروی نمودار انجام نشد؛ خطای داخلی رخ داده است."},{status:500});
- }
 }
