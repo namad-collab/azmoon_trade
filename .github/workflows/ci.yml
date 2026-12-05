@@ -44,3 +44,11 @@ jobs:
         run: npm run test:integration
       - name: Build application
         run: npm run build
+      - name: Validate production Compose configuration
+        run: |
+          printf 'DOMAIN=example.com\\nACME_EMAIL=ops@example.com\\nPOSTGRES_PASSWORD=0123456789abcdef0123456789abcdef\\nJWT_SECRET=abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789\\n' > .env.production
+          docker compose --env-file .env.production -f deploy/compose.production.yml config --quiet
+      - name: Build production Docker image
+        run: docker build --tag azmoon-trade:ci .
+      - name: Check administrator bootstrap script syntax
+        run: node --check scripts/bootstrap-admin.mjs
