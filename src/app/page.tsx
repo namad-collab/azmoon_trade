@@ -180,15 +180,18 @@ export default function Home() {
     setCandles([]);
     setRisk(null);
     setDisplay(null);
-    api<{ account: Account; trades: Trade[] }>(`/api/accounts/${accountId}/trades`)
-      .then((data) => {
-        if (!active) return;
-        setAccount(data.account);
-        setTrades(data.trades);
-      })
-      .catch((err: Error) => {
-        if (active) setError(err.message);
-      });
+    Promise.all([
+      api<{ account: Account; trades: Trade[] }>(`/api/accounts/${accountId}/trades`),
+      api<{ candles: Candle[]; display: { symbol: string | null; timeframe: string | null } }>(`/api/accounts/${accountId}/replay/history`),
+    ]).then(([tradeData, historyData]) => {
+      if (!active) return;
+      setAccount(tradeData.account);
+      setTrades(tradeData.trades);
+      setCandles(historyData.candles);
+      setDisplay(historyData.display);
+    }).catch((err: Error) => {
+      if (active) setError(err.message);
+    });
     return () => { active = false; };
   }, [accountId]);
 
