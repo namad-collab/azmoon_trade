@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isSupportedReplayTimeframe } from "@/lib/replay-validation.js";
 import { calculateTradePnl } from "@/lib/trade-math.js";
 import { normalizePriceForHiddenScale } from "@/lib/price-display.js";
 
@@ -18,6 +19,9 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
   }
 
   const challenge = account.challenge;
+  if (!account.replayTimeframe || !isSupportedReplayTimeframe(account.replayTimeframe) || !challenge.allowedTimeframes.includes(account.replayTimeframe)) {
+    return NextResponse.json({ error: "تایم‌فریم بازپخش حساب معتبر نیست." }, { status: 409 });
+  }
 
   const trades = await prisma.trade.findMany({
     where: { accountId },
@@ -29,10 +33,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
   if (account.replayCursor > 0) {
     const mark = await prisma.challengeReplayCandle.findUnique({
       where: {
-        challengeId_sequence: {
-          challengeId: challenge.id,
-          sequence: account.replayCursor - 1,
-        },
+        challengeId_timeframe_sequence: { challengeId: challenge.id, timeframe: account.replayTimeframe!, sequence: account.replayCursor - 1 },
       },
       select: { close: true },
     });
@@ -42,7 +43,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
   let referencePrice: string | null = null;
   if (challenge.hidePriceScale && account.replayCursor > 0) {
     const reference = await prisma.challengeReplayCandle.findUnique({
-      where: { challengeId_sequence: { challengeId: challenge.id, sequence: 0 } },
+      where: { challengeId_timeframe_sequence: { challengeId: challenge.id, timeframe: account.replayTimeframe!, sequence: 0 } },
       select: { close: true },
     });
     referencePrice = reference?.close.toString() ?? null;
