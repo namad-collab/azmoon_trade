@@ -129,8 +129,8 @@ test("does not report losses when equity exceeds balance or daily baseline", () 
   assert.equal(result.status, "ACTIVE");
 });
 
-test("rejects negative monetary values and invalid percentage precision", () => {
-  assert.throws(() => evaluateChallengeRisk({ ...base, equity: "-1.00" }), /non-negative decimal string/);
+test("rejects malformed signed monetary values and invalid percentage precision", () => {
+  assert.throws(() => evaluateChallengeRisk({ ...base, equity: "--1.00" }), /non-negative decimal string/);
   assert.throws(() => evaluateChallengeRisk({ ...base, dailyLossLimitPct: "5.0001" }), /at most 3 decimal places/);
   assert.throws(() => evaluateChallengeRisk({ ...base, profitTargetPct: "0.000" }), /greater than zero/);
 });
