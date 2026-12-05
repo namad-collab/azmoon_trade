@@ -1,5 +1,6 @@
 const MAX_ROWS = 200_000;
 const HEADER = "time,open,high,low,close,volume";
+import { validateReplayRows } from "./replay-validation.js";
 
 function fail(message) {
   throw new Error(message);
@@ -16,7 +17,8 @@ function decimalToScaled(value, scale, maxIntegerDigits, field, allowZero = true
 }
 
 /** Parse strict, headered CSV into a chronological zero-based replay sequence. */
-export function parseReplayCsv(text) {
+export function parseReplayCsv(text, options = {}) {
+  const timeframe = options.timeframe ?? null;
   if (typeof text !== "string") fail("CSV input must be text");
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
   if (lines[0]?.trim() !== HEADER) {
@@ -73,5 +75,6 @@ export function parseReplayCsv(text) {
   }
 
   if (rows.length === 0) fail("CSV contains no candle rows");
+  if (timeframe) validateReplayRows(rows, timeframe);
   return rows;
 }
