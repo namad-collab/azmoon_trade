@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getRiskDayKey } from "@/lib/risk-day.js";
-import { calculateAccountSnapshot, centsToMoney, moneyToCents } from "@/lib/simulation-engine.js";
+import { calculateAccountSnapshot, calculateReturnPct, centsToMoney, moneyToCents } from "@/lib/simulation-engine.js";
 import { evaluateChallengeRisk } from "@/lib/risk-math.js";
 import { calculateTradePnl } from "@/lib/trade-math.js";
 
@@ -129,7 +129,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       });
       await tx.challengeParticipant.updateMany({
         where: { accountId },
-        data: { status: finalStatus },
+        data: { status: finalStatus, finalReturnPct: calculateReturnPct({ initialBalance: account.initialBalance.toString(), finalBalance }) },
       });
       await tx.auditLog.create({
         data: {
