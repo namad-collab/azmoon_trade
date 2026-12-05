@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import ManagementPanel from "@/components/management-panel";
+import CandlestickChart from "@/components/candlestick-chart";
 
 type User = { id: string; email: string; displayName: string; role: string; organizerApprovedAt?: string | null };
 type Challenge = {
@@ -488,7 +489,9 @@ export default function Home() {
                 )}
 
                 <div style={{ marginTop: 18 }}>
-                  <h3>کندل‌های اخیر</h3>
+                  <h3>نمودار کندل</h3>
+                  <CandlestickChart candles={candles} />
+                  <h3 style={{ marginTop: 18 }}>جدول کندل‌های اخیر</h3>
                   {candles.length === 0 ? <p style={{ color: "#91a1bb" }}>برای مشاهدهٔ داده‌ها، کندل بعدی را دریافت کنید.</p> : (
                     <div style={{ overflowX: "auto" }}>
                       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 520 }}>
