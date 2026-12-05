@@ -31,6 +31,7 @@ Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, ti
 - `GET /api/admin/challenges/pending`
 - `POST /api/admin/challenges/:id/review`
 - `POST /api/accounts/:id/replay/step` — advances exactly one server-held historical candle and recalculates simulation equity/risk
+- `GET /api/accounts/:id/trades` — returns owner-scoped trade history and unrealized P&L at the latest delivered close
 - `POST /api/accounts/:id/trades/open` — opens a simulated LONG/SHORT position at the last candle close already delivered to the participant
 - `POST /api/accounts/:id/trades/:tradeId/close` — closes an owned open position at the last candle close already delivered to the participant
 
@@ -65,7 +66,7 @@ Trade requests never accept an entry or exit price from the browser. Opening and
 
 On every replay step the server marks open positions to the new candle close, calculates gross unrealized P&L with fixed-point arithmetic, updates account equity, and evaluates daily loss, total loss, floating loss, profit target and maximum open positions. The daily baseline for a replay day is captured from the previous delivered close (or initial balance for the first candle) when the first candle of that day is reached; the baseline is immutable for that account/day. A PASSED or FAILED result is terminal and liquidates remaining simulated positions at that already-delivered candle close.
 
-Limitations: this is a simplified educational simulator. P&L is gross price-difference times quantity; fees, spreads, contract multipliers, leverage, financing, margin, slippage, tick sizes and instrument-specific conventions are not modeled. Stop-loss/take-profit automation and partial fills are not implemented. Do not interpret these results as broker execution or real-money risk controls.
+Limitations: this is a simplified educational simulator. P&L is gross price-difference times quantity; fees, spreads, contract multipliers, leverage, financing, margin, slippage, tick sizes and instrument-specific conventions are not modeled. Risk is evaluated at replay candle closes; intrabar excursions are not evaluated. Stop-loss/take-profit automation and partial fills are not implemented. Do not interpret these results as broker execution or real-money risk controls.
 
 ## Challenge risk calculation (simulation only)
 
