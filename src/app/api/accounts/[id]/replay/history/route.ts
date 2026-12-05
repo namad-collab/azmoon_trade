@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { normalizeCandleForHiddenScale } from "@/lib/price-display.js";
 
 export async function GET(_request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
@@ -24,18 +25,39 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
       })
     : [];
 
-  return NextResponse.json({
-    candles: rows.reverse().map((candle) => ({
+  const orderedRows = rows.reverse();
+  let referencePrice: string | null = null;
+  if (account.challenge.hidePriceScale && account.replayCursor > 0) {
+    const reference = await prisma.challengeReplayCandle.findUnique({
+      where: { challengeId_sequence: { challengeId: account.challenge.id, sequence: 0 } },
+      select: { close: true },
+    });
+    referencePrice = reference?.close.toString() ?? null;
+    if (!referencePrice) {
+      return NextResponse.json({ error: "مبنای نمایش نمودار در دسترس نیست." }, { status: 409 });
+    }
+  }
+
+  const candles = orderedRows.map((candle) => {
+    const value = {
       time: candle.openedAt.toISOString(),
       open: candle.open.toString(),
       high: candle.high.toString(),
       low: candle.low.toString(),
       close: candle.close.toString(),
       volume: candle.volume?.toString() ?? null,
-    })),
+    };
+    return account.challenge!.hidePriceScale
+      ? normalizeCandleForHiddenScale(value, referencePrice!)
+      : value;
+  });
+
+  return NextResponse.json({
+    candles,
     display: {
       symbol: account.challenge.hideSymbol ? null : account.challenge.symbol,
       timeframe: account.challenge.hideTimeframe ? null : account.replayTimeframe,
+      priceScaleHidden: account.challenge.hidePriceScale,
     },
   });
 }
