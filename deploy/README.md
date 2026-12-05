@@ -46,9 +46,9 @@ The public registration endpoint intentionally cannot grant ADMIN. Create the fi
 read -r -p "Admin email: " ADMIN_EMAIL
 read -r -p "Admin display name: " ADMIN_DISPLAY_NAME
 read -r -s -p "Admin password (12+ characters): " ADMIN_PASSWORD
-printf '\\n'
+printf '\n'
 export ADMIN_EMAIL ADMIN_DISPLAY_NAME ADMIN_PASSWORD
-docker compose --env-file .env.production -f deploy/compose.production.yml exec \\
+docker compose --env-file .env.production -f deploy/compose.production.yml exec \
   -e ADMIN_EMAIL -e ADMIN_DISPLAY_NAME -e ADMIN_PASSWORD app npm run admin:bootstrap
 unset ADMIN_EMAIL ADMIN_DISPLAY_NAME ADMIN_PASSWORD
 ```
