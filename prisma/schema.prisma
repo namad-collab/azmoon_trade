@@ -185,6 +185,7 @@ model TradeEvent {
 // data-import process before a challenge is published.
 model ChallengeReplayCandle {
   challengeId String    @db.Uuid
+  timeframe   String
   sequence    Int
   openedAt    DateTime
   open        Decimal   @db.Decimal(20, 10)
@@ -194,9 +195,9 @@ model ChallengeReplayCandle {
   volume      Decimal?  @db.Decimal(24, 8)
   challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
 
-  @@id([challengeId, sequence])
-  @@unique([challengeId, openedAt])
-  @@index([challengeId, openedAt])
+  @@id([challengeId, timeframe, sequence])
+  @@unique([challengeId, timeframe, openedAt])
+  @@index([challengeId, timeframe, openedAt])
 }
 
 model MarketCandle {
