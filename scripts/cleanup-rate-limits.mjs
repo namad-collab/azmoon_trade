@@ -9,7 +9,7 @@ try {
   });
 
   process.stdout.write(
-    `Removed ${result.count} expired authentication rate-limit bucket(s).\\n`,
+    `Removed ${result.count} expired authentication rate-limit bucket(s).\n`,
   );
 } catch (error) {
   console.error("Expired rate-limit cleanup failed", error);
