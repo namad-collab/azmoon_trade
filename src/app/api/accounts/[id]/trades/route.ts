@@ -12,9 +12,11 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
     where: { id: accountId, userId: user.id, mode: "EXAM" },
     include: { challenge: true },
   });
-  if (!account?.challenge) {
+  if (!account || !account.challenge) {
     return NextResponse.json({ error: "حساب آزمون یافت نشد." }, { status: 404 });
   }
+
+  const challenge = account.challenge;
 
   const trades = await prisma.trade.findMany({
     where: { accountId },
@@ -27,7 +29,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
     const mark = await prisma.challengeReplayCandle.findUnique({
       where: {
         challengeId_sequence: {
-          challengeId: account.challenge.id,
+          challengeId: challenge.id,
           sequence: account.replayCursor - 1,
         },
       },
@@ -60,8 +62,8 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
             quantity: trade.quantity.toString(),
           })
         : null,
-      symbol: account.challenge.hideSymbol ? null : trade.symbol,
-      timeframe: account.challenge.hideTimeframe ? null : trade.timeframe,
+      symbol: challenge.hideSymbol ? null : trade.symbol,
+      timeframe: challenge.hideTimeframe ? null : trade.timeframe,
       openedAt: trade.openedAt.toISOString(),
       closedAt: trade.closedAt?.toISOString() ?? null,
     })),
