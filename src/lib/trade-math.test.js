@@ -43,7 +43,7 @@ test("preserves small decimal inputs without floating-point arithmetic", () => {
     side: "LONG",
     entryPrice: "1.0000000001",
     markPrice: "1.0000000002",
-    quantity: "100000.000000",
+    quantity: "100000000",
   }), "0.01");
 });
 
