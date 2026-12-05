@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { Prisma, PrismaClient } from "@prisma/client";
+
+const prisma = new PrismaClient();
+const suffix = randomUUID();
+const email = `integration-${suffix}@example.invalid`;
+let userId;
+let challengeId;
+const accountIds = [];
+
+async function cleanup() {
+  if (accountIds.length) {
+    await prisma.dailyRiskBaseline.deleteMany({ where: { accountId: { in: accountIds } } });
+    await prisma.challengeParticipant.deleteMany({ where: { accountId: { in: accountIds } } });
+    await prisma.account.deleteMany({ where: { id: { in: accountIds } } });
+  }
+  if (challengeId) await prisma.challenge.deleteMany({ where: { id: challengeId } });
+  if (userId) await prisma.user.deleteMany({ where: { id: userId } });
+}
+
+try {
+  const user = await prisma.user.create({
+    data: { email, passwordHash: "integration-only", displayName: "Integration Test" },
+    select: { id: true },
+  });
+  userId = user.id;
+
+  const now = new Date();
+  const challenge = await prisma.challenge.create({
+    data: {
+      createdById: userId,
+      title: "Integration fixture",
+      description: "Temporary CI fixture",
+      status: "DRAFT",
+      symbol: "EURUSD",
+      allowedTimeframes: ["M1"],
+      startingBalance: "10000.00",
+      startsAt: new Date(now.getTime() - 60_000),
+      endsAt: new Date(now.getTime() + 3_600_000),
+      profitTargetPct: "5.000",
+      dailyLossLimitPct: "5.000",
+      totalLossLimitPct: "10.000",
+    },
+    select: { id: true },
+  });
+  challengeId = challenge.id;
+
+  const enroll = () => prisma.$transaction(async (tx) => {
+    const account = await tx.account.create({
+      data: {
+        userId,
+        challengeId,
+        mode: "EXAM",
+        initialBalance: "10000.00",
+        balance: "10000.00",
+        equity: "10000.00",
+        replaySymbol: "EURUSD",
+        replayTimeframe: "M1",
+      },
+      select: { id: true },
+    });
+    await tx.challengeParticipant.create({
+      data: { challengeId, userId, accountId: account.id, status: "ACTIVE" },
+    });
+    return account.id;
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+  const enrollmentResults = await Promise.allSettled([enroll(), enroll()]);
+  const successfulEnrollments = enrollmentResults.filter((result) => result.status === "fulfilled");
+  const rejectedEnrollments = enrollmentResults.filter((result) => result.status === "rejected");
+  assert.equal(successfulEnrollments.length, 1, "exactly one concurrent enrollment must succeed");
+  assert.equal(rejectedEnrollments.length, 1, "the competing enrollment must be rejected");
+  const expectedConflict = rejectedEnrollments[0].reason;
+  assert(
+    expectedConflict instanceof Prisma.PrismaClientKnownRequestError &&
+      ["P2002", "P2034"].includes(expectedConflict.code),
+    "the losing enrollment must fail through a database uniqueness or serialization conflict",
+  );
+  accountIds.push(successfulEnrollments[0].value);
+
+  const participantCount = await prisma.challengeParticipant.count({ where: { challengeId, userId } });
+  const accountCount = await prisma.account.count({ where: { challengeId, userId } });
+  assert.equal(participantCount, 1);
+  assert.equal(accountCount, 1);
+
+  const accountId = accountIds[0];
+  const baselineWrites = await prisma.dailyRiskBaseline.createMany({
+    data: [
+      { accountId, dayKey: "2026-12-05", baselineEquity: "10000.00" },
+      { accountId, dayKey: "2026-12-05", baselineEquity: "9999.00" },
+    ],
+    skipDuplicates: true,
+  });
+  assert.equal(baselineWrites.count, 1, "account/day baseline must be unique");
+  assert.equal(await prisma.dailyRiskBaseline.count({ where: { accountId, dayKey: "2026-12-05" } }), 1);
+
+  const firstTime = new Date(now.getTime() - 120_000);
+  await prisma.challengeReplayCandle.createMany({
+    data: [
+      { challengeId, sequence: 0, openedAt: firstTime, open: "1.10000", high: "1.10100", low: "1.09900", close: "1.10050" },
+      { challengeId, sequence: 1, openedAt: new Date(firstTime.getTime() + 60_000), open: "1.10050", high: "1.10200", low: "1.10000", close: "1.10150" },
+    ],
+  });
+  const contiguous = await prisma.challengeReplayCandle.aggregate({
+    where: { challengeId },
+    _count: { _all: true },
+    _min: { sequence: true },
+    _max: { sequence: true },
+  });
+  assert.equal(contiguous._count._all, 2);
+  assert.equal(contiguous._min.sequence, 0);
+  assert.equal(contiguous._max.sequence, 1);
+  assert.equal(contiguous._count._all, contiguous._max.sequence + 1);
+
+  await prisma.challengeReplayCandle.delete({ where: { challengeId_sequence: { challengeId, sequence: 1 } } });
+  await prisma.challengeReplayCandle.create({
+    data: {
+      challengeId,
+      sequence: 2,
+      openedAt: new Date(firstTime.getTime() + 120_000),
+      open: "1.10150",
+      high: "1.10300",
+      low: "1.10100",
+      close: "1.10250",
+    },
+  });
+  const gapped = await prisma.challengeReplayCandle.aggregate({
+    where: { challengeId },
+    _count: { _all: true },
+    _min: { sequence: true },
+    _max: { sequence: true },
+  });
+  assert.equal(gapped._min.sequence, 0);
+  assert.equal(gapped._max.sequence, 2);
+  assert.notEqual(gapped._count._all, gapped._max.sequence + 1, "a sequence gap must fail the publication/enrollment contiguity rule");
+
+  process.stdout.write("Database integration checks passed: concurrent enrollment, unique daily baseline, contiguous and gapped replay datasets.\n");
+} finally {
+  try {
+    await cleanup();
+  } finally {
+    await prisma.$disconnect();
+  }
+}
