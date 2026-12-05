@@ -11,7 +11,8 @@
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "test": "node --test",
-    "replay:import": "node scripts/import-challenge-replay.mjs"
+    "replay:import": "node scripts/import-challenge-replay.mjs",
+    "db:verify": "node scripts/verify-db-schema.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
