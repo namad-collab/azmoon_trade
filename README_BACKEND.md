@@ -37,6 +37,7 @@ This is an initial replay primitive, not a finished anti-cheat system. hidePrice
 ## Security and remaining work
 - The browser-only prototype in index.html is not connected to this backend.
 - Public registration always creates a regular USER; never grant ADMIN through public input.
-- Add rate limiting, email verification, password reset, CSRF/origin protection, automated tests and monitoring before public launch.
+- Same-origin checks are applied to browser mutation routes using the canonical `APP_URL`; keep this value aligned with the public application origin.
+- Add distributed rate limiting, email verification, password reset, automated tests and monitoring before public launch.
 - Never send future market candles or hidden exam metadata to a participant browser. Server must own replay cursor, fills, risk checks and leaderboard calculations.
 - Use HTTPS and a strong unique JWT secret in production.
