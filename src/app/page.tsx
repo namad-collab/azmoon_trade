@@ -51,6 +51,12 @@ type Risk = {
   breachedRules: string[];
   metrics: Record<string, string | boolean>;
 };
+type LeaderboardEntry = {
+  rank: number;
+  label: string;
+  status: string;
+  returnPct: string;
+};
 
 async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(url, {
@@ -117,6 +123,9 @@ export default function Home() {
   const [display, setDisplay] = useState<{ symbol: string | null; timeframe: string | null; priceScaleHidden?: boolean } | null>(null);
   const [side, setSide] = useState<"LONG" | "SHORT">("LONG");
   const [quantity, setQuantity] = useState("1");
+  const [leaderboardId, setLeaderboardId] = useState("");
+  const [leaderboardTitle, setLeaderboardTitle] = useState("");
+  const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
 
   async function refreshDashboard() {
     const [challengeData, accountData] = await Promise.all([
@@ -135,6 +144,29 @@ export default function Home() {
     const data = await api<{ account: Account; trades: Trade[] }>(`/api/accounts/${id}/trades`);
     setAccount(data.account);
     setTrades(data.trades);
+  }
+
+  async function loadLeaderboard(challengeId: string, title: string) {
+    if (leaderboardId === challengeId) {
+      setLeaderboardId("");
+      setLeaderboardTitle("");
+      setLeaderboardEntries([]);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const data = await api<{ challenge: { id: string; title: string; status: string }; entries: LeaderboardEntry[] }>(
+        `/api/challenges/${challengeId}/leaderboard`,
+      );
+      setLeaderboardId(challengeId);
+      setLeaderboardTitle(data.challenge.title || title);
+      setLeaderboardEntries(data.entries);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "دریافت جدول رتبه‌بندی انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   useEffect(() => {
@@ -425,9 +457,48 @@ export default function Home() {
                       >
                         {joined ? "حساب این آزمون را دارید" : "شرکت در آزمون"}
                       </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => loadLeaderboard(challenge.id, challenge.title)}
+                        style={{ ...buttonStyle, width: "100%", marginTop: 8, background: "#293750" }}
+                      >
+                        {leaderboardId === challenge.id ? "بستن جدول رتبه‌بندی" : "مشاهده جدول رتبه‌بندی"}
+                      </button>
                     </article>
                   );
                 })}
+              </div>
+            )}
+            {leaderboardId && (
+              <div style={{ marginTop: 18, background: "#0b1324", border: "1px solid #293953", borderRadius: 12, padding: 15 }}>
+                <h3 style={{ margin: "0 0 12px" }}>جدول رتبه‌بندی — {leaderboardTitle}</h3>
+                {leaderboardEntries.length === 0 ? (
+                  <p style={{ color: "#91a1bb", fontSize: 13 }}>هنوز نتیجه‌ای برای نمایش وجود ندارد.</p>
+                ) : (
+                  <div style={{ overflowX: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, minWidth: 420 }}>
+                      <thead>
+                        <tr>
+                          {["رتبه", "شرکت‌کننده", "وضعیت", "بازده نهایی/فعلی"].map((label) => (
+                            <th key={label} style={{ textAlign: "right", padding: 9, color: "#91a1bb", borderBottom: "1px solid #293953" }}>{label}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {leaderboardEntries.map((entry, index) => (
+                          <tr key={index}>
+                            <td style={{ padding: 9, borderBottom: "1px solid #1d2a40" }}>{entry.rank}</td>
+                            <td style={{ padding: 9 }}>{entry.label}</td>
+                            <td style={{ padding: 9 }}>{entry.status}</td>
+                            <td style={{ padding: 9 }}>{entry.returnPct}٪</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <p style={{ color: "#71839f", fontSize: 11, marginBottom: 0 }}>نام‌ها به‌صورت ناشناس نمایش داده می‌شوند؛ این جدول حداکثر ۱۰۰ نفر نخست را نشان می‌دهد.</p>
               </div>
             )}
           </section>
