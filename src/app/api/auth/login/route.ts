@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { createSession } from "@/lib/auth";
-import { consumeRateLimit, rateLimitResponseHeaders } from "@/lib/rate-limit";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 const schema = z.object({
   email: z.string().email().max(254),
