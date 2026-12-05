@@ -33,6 +33,7 @@ test("rejects invalid header, empty data, and malformed columns", () => {
 test("rejects timestamps without timezone and non-increasing timestamps", () => {
   assert.throws(() => parseReplayCsv(header + "\n2026-01-01T00:00:00,1,2,0.5,1.5,1"), /ISO-8601/);
   assert.throws(() => parseReplayCsv(header + "\n2026-02-30T00:00:00Z,1,2,0.5,1.5,1"), /calendar date/);
+  assert.throws(() => parseReplayCsv(header + "\n2999-01-01T00:00:00Z,1,2,0.5,1.5,1"), /future candles/);
   assert.throws(() => parseReplayCsv(header + "\n" + validRows[0] + "\n" + validRows[0]), /strictly increasing/);
 });
 
