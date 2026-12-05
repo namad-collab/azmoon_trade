@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { validateReplayRows } from "@/lib/replay-validation.js";
 
 const schema = z.object({ decision: z.enum(["approve", "reject"]) });
 
@@ -25,17 +26,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   try {
     const result = await prisma.$transaction(async (tx) => {
       if (parsed.data.decision === "approve") {
-        const dataset = await tx.challengeReplayCandle.aggregate({
-          where: { challengeId: id },
-          _count: { _all: true },
-          _min: { sequence: true },
-          _max: { sequence: true },
-        });
-        const count = dataset._count._all;
-        const minSequence = dataset._min.sequence;
-        const maxSequence = dataset._max.sequence;
-        if (count === 0 || minSequence !== 0 || maxSequence === null || count !== maxSequence + 1) {
-          return { challenge: null, reason: "DATASET_NOT_READY" as const };
+        const challenge = await tx.challenge.findUnique({ where: { id }, select: { allowedTimeframes: true } });
+        if (!challenge || challenge.allowedTimeframes.length === 0) return { challenge: null, reason: "DATASET_NOT_READY" as const };
+        for (const timeframe of challenge.allowedTimeframes) {
+          const rows = await tx.challengeReplayCandle.findMany({
+            where: { challengeId: id, timeframe }, orderBy: { sequence: "asc" },
+            select: { sequence: true, openedAt: true },
+          });
+          try { validateReplayRows(rows, timeframe); }
+          catch { return { challenge: null, reason: "DATASET_NOT_READY" as const }; }
         }
       }
 
