@@ -10,12 +10,17 @@ let challengeId;
 const accountIds = [];
 
 async function cleanup() {
-  if (accountIds.length) {
-    await prisma.dailyRiskBaseline.deleteMany({ where: { accountId: { in: accountIds } } });
-    await prisma.challengeParticipant.deleteMany({ where: { accountId: { in: accountIds } } });
-    await prisma.account.deleteMany({ where: { id: { in: accountIds } } });
+  if (challengeId) {
+    const accounts = await prisma.account.findMany({ where: { challengeId }, select: { id: true } });
+    const ids = accounts.map((account) => account.id);
+    if (ids.length) {
+      await prisma.dailyRiskBaseline.deleteMany({ where: { accountId: { in: ids } } });
+    }
+    await prisma.challengeParticipant.deleteMany({ where: { challengeId } });
+    await prisma.account.deleteMany({ where: { challengeId } });
+    await prisma.challengeReplayCandle.deleteMany({ where: { challengeId } });
+    await prisma.challenge.deleteMany({ where: { id: challengeId } });
   }
-  if (challengeId) await prisma.challenge.deleteMany({ where: { id: challengeId } });
   if (userId) await prisma.user.deleteMany({ where: { id: userId } });
 }
 
@@ -85,15 +90,16 @@ try {
   assert.equal(accountCount, 1);
 
   const accountId = accountIds[0];
+  const dayKey = now.toISOString().slice(0, 10);
   const baselineWrites = await prisma.dailyRiskBaseline.createMany({
     data: [
-      { accountId, dayKey: "2026-12-05", baselineEquity: "10000.00" },
-      { accountId, dayKey: "2026-12-05", baselineEquity: "9999.00" },
+      { accountId, dayKey, baselineEquity: "10000.00" },
+      { accountId, dayKey, baselineEquity: "9999.00" },
     ],
     skipDuplicates: true,
   });
   assert.equal(baselineWrites.count, 1, "account/day baseline must be unique");
-  assert.equal(await prisma.dailyRiskBaseline.count({ where: { accountId, dayKey: "2026-12-05" } }), 1);
+  assert.equal(await prisma.dailyRiskBaseline.count({ where: { accountId, dayKey } }), 1);
 
   const firstTime = new Date(now.getTime() - 120_000);
   await prisma.challengeReplayCandle.createMany({
