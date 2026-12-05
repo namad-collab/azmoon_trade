@@ -8,7 +8,7 @@ import { persistDailyRiskBaseline } from "@/lib/risk-baseline";
 import { calculateAccountSnapshot } from "@/lib/simulation-engine.js";
 import { evaluateChallengeRisk } from "@/lib/risk-math.js";
 import { calculateTradePnl } from "@/lib/trade-math.js";
-import { centsToMoney, moneyToCents } from "@/lib/simulation-engine.js";
+import { calculateReturnPct, centsToMoney, moneyToCents } from "@/lib/simulation-engine.js";
 import { normalizeCandleForHiddenScale } from "@/lib/price-display.js";
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -172,7 +172,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (nextStatus !== "ACTIVE") {
         await tx.challengeParticipant.updateMany({
           where: { accountId: account.id },
-          data: { status: nextStatus },
+          data: { status: nextStatus, finalReturnPct: calculateReturnPct({ initialBalance: account.initialBalance.toString(), finalBalance }) },
         });
         await tx.auditLog.create({
           data: {
