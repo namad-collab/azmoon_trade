@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Prisma, PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
@@ -8,8 +8,10 @@ const email = `integration-${suffix}@example.invalid`;
 let userId;
 let challengeId;
 const accountIds = [];
+const rateLimitKeys = [];
 
 async function cleanup() {
+  if (rateLimitKeys.length) await prisma.rateLimitBucket.deleteMany({ where: { key: { in: rateLimitKeys } } });
   if (challengeId) {
     const accounts = await prisma.account.findMany({ where: { challengeId }, select: { id: true } });
     const ids = accounts.map((account) => account.id);
@@ -141,7 +143,33 @@ try {
   assert.equal(gapped._max.sequence, 2);
   assert.notEqual(gapped._count._all, gapped._max.sequence + 1, "a sequence gap must fail the publication/enrollment contiguity rule");
 
-  process.stdout.write("Database integration checks passed: concurrent enrollment, unique daily baseline, contiguous and gapped replay datasets.\n");
+  // Exercise the same atomic PostgreSQL UPSERT used by the application limiter.
+  // Concurrent calls must each receive a unique, monotonically increasing count.
+  const rateKey = createHash("sha256").update("integration-rate-limit-" + suffix).digest("hex");
+  rateLimitKeys.push(rateKey);
+  const rateNow = new Date();
+  const rateWindowMs = 60_000;
+  const rateCutoff = new Date(rateNow.getTime() - rateWindowMs);
+  const rateExpiry = new Date(rateNow.getTime() + rateWindowMs);
+  const consumeBucket = () => prisma.$queryRaw`
+    INSERT INTO "RateLimitBucket" ("key", "windowStartedAt", "count", "expiresAt")
+    VALUES (${rateKey}, ${rateNow}, 1, ${rateExpiry})
+    ON CONFLICT ("key") DO UPDATE SET
+      "count" = CASE WHEN "RateLimitBucket"."windowStartedAt" <= ${rateCutoff}
+        THEN 1 ELSE "RateLimitBucket"."count" + 1 END,
+      "windowStartedAt" = CASE WHEN "RateLimitBucket"."windowStartedAt" <= ${rateCutoff}
+        THEN ${rateNow} ELSE "RateLimitBucket"."windowStartedAt" END,
+      "expiresAt" = CASE WHEN "RateLimitBucket"."windowStartedAt" <= ${rateCutoff}
+        THEN ${rateExpiry} ELSE "RateLimitBucket"."expiresAt" END
+    RETURNING "count"
+  `;
+  const concurrentHits = await Promise.all(Array.from({ length: 12 }, () => consumeBucket()));
+  const observedCounts = concurrentHits.map((rows) => Number(rows[0].count)).sort((a, b) => a - b);
+  assert.deepEqual(observedCounts, Array.from({ length: 12 }, (_, index) => index + 1));
+  assert.equal(observedCounts.filter((count) => count <= 5).length, 5,
+    "a limit of five must allow exactly five concurrent requests");
+
+  process.stdout.write("Database integration checks passed: concurrent enrollment, unique daily baseline, replay sequence contiguity and atomic concurrent rate limiting.\\n");
 } finally {
   try {
     await cleanup();
