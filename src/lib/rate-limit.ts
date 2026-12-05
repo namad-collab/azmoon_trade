@@ -62,9 +62,3 @@ export async function consumeRateLimit(input: {
   };
 }
 
-export function rateLimitResponseHeaders(result: RateLimitResult): HeadersInit {
-  return {
-    "Retry-After": String(result.retryAfterSeconds),
-    "X-RateLimit-Remaining": String(result.remaining),
-  };
-}
