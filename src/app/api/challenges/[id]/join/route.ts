@@ -34,11 +34,24 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         throw new ChallengeUnavailableError();
       }
 
-      const firstReplayCandle = await tx.challengeReplayCandle.findUnique({
-        where: { challengeId_sequence: { challengeId: id, sequence: 0 } },
-        select: { challengeId: true },
+      const replayDataset = await tx.challengeReplayCandle.aggregate({
+        where: { challengeId: id },
+        _count: { _all: true },
+        _min: { sequence: true },
+        _max: { sequence: true },
       });
-      if (!firstReplayCandle) throw new ReplayDatasetUnavailableError();
+      const replayCount = replayDataset._count._all;
+      const firstSequence = replayDataset._min.sequence;
+      const lastSequence = replayDataset._max.sequence;
+      // Unique integer sequences plus min=0 and count=max+1 prove there are no gaps.
+      if (
+        replayCount === 0 ||
+        firstSequence !== 0 ||
+        lastSequence === null ||
+        replayCount !== lastSequence + 1
+      ) {
+        throw new ReplayDatasetUnavailableError();
+      }
 
       const existing = await tx.challengeParticipant.findUnique({
         where: { challengeId_userId: { challengeId: id, userId: user.id } },
