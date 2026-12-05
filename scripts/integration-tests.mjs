@@ -41,7 +41,7 @@ try {
       description: "Temporary CI fixture",
       status: "DRAFT",
       symbol: "EURUSD",
-      allowedTimeframes: ["M1"],
+      allowedTimeframes: ["M1", "M5"],
       startingBalance: "10000.00",
       startsAt: new Date(now.getTime() - 60_000),
       endsAt: new Date(now.getTime() + 3_600_000),
@@ -106,12 +106,14 @@ try {
   const firstTime = new Date(now.getTime() - 120_000);
   await prisma.challengeReplayCandle.createMany({
     data: [
-      { challengeId, sequence: 0, openedAt: firstTime, open: "1.10000", high: "1.10100", low: "1.09900", close: "1.10050" },
-      { challengeId, sequence: 1, openedAt: new Date(firstTime.getTime() + 60_000), open: "1.10050", high: "1.10200", low: "1.10000", close: "1.10150" },
+      { challengeId, timeframe: "M1", sequence: 0, openedAt: firstTime, open: "1.10000", high: "1.10100", low: "1.09900", close: "1.10050" },
+      { challengeId, timeframe: "M1", sequence: 1, openedAt: new Date(firstTime.getTime() + 60_000), open: "1.10050", high: "1.10200", low: "1.10000", close: "1.10150" },
+      { challengeId, timeframe: "M5", sequence: 0, openedAt: firstTime, open: "1.10000", high: "1.10100", low: "1.09900", close: "1.10050" },
+      { challengeId, timeframe: "M5", sequence: 1, openedAt: new Date(firstTime.getTime() + 300_000), open: "1.10050", high: "1.10200", low: "1.10000", close: "1.10150" },
     ],
   });
   const contiguous = await prisma.challengeReplayCandle.aggregate({
-    where: { challengeId },
+    where: { challengeId, timeframe: "M1" },
     _count: { _all: true },
     _min: { sequence: true },
     _max: { sequence: true },
@@ -121,10 +123,11 @@ try {
   assert.equal(contiguous._max.sequence, 1);
   assert.equal(contiguous._count._all, contiguous._max.sequence + 1);
 
-  await prisma.challengeReplayCandle.delete({ where: { challengeId_sequence: { challengeId, sequence: 1 } } });
+  await prisma.challengeReplayCandle.delete({ where: { challengeId_timeframe_sequence: { challengeId, timeframe: "M1", sequence: 1 } } });
   await prisma.challengeReplayCandle.create({
     data: {
       challengeId,
+      timeframe: "M1",
       sequence: 2,
       openedAt: new Date(firstTime.getTime() + 120_000),
       open: "1.10150",
@@ -134,7 +137,7 @@ try {
     },
   });
   const gapped = await prisma.challengeReplayCandle.aggregate({
-    where: { challengeId },
+    where: { challengeId, timeframe: "M1" },
     _count: { _all: true },
     _min: { sequence: true },
     _max: { sequence: true },
@@ -142,6 +145,15 @@ try {
   assert.equal(gapped._min.sequence, 0);
   assert.equal(gapped._max.sequence, 2);
   assert.notEqual(gapped._count._all, gapped._max.sequence + 1, "a sequence gap must fail the publication/enrollment contiguity rule");
+  const independentM5 = await prisma.challengeReplayCandle.aggregate({
+    where: { challengeId, timeframe: "M5" }, _count: { _all: true },
+    _min: { sequence: true }, _max: { sequence: true },
+  });
+  assert.equal(independentM5._count._all, 2);
+  assert.equal(independentM5._min.sequence, 0);
+  assert.equal(independentM5._max.sequence, 1);
+  assert.equal(independentM5._count._all, independentM5._max.sequence + 1,
+    "an M1 gap must not affect the independent M5 dataset");
 
   // Exercise the same atomic PostgreSQL UPSERT used by the application limiter.
   // Concurrent calls must each receive a unique, monotonically increasing count.
@@ -179,7 +191,7 @@ try {
   const resetHit = await consumeBucket();
   assert.equal(Number(resetHit[0].count), 1, "an expired rate-limit window must reset atomically");
 
-  process.stdout.write("Database integration checks passed: concurrent enrollment, unique daily baseline, replay sequence contiguity and atomic concurrent rate limiting.\\n");
+  process.stdout.write("Database integration checks passed: concurrent enrollment, unique daily baseline, independent M1/M5 replay sequences, gap isolation and atomic concurrent rate limiting.\\n");
 } finally {
   try {
     await cleanup();
