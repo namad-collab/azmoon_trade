@@ -33,9 +33,29 @@ Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, ti
 - `POST /api/accounts/:id/replay/step` — advances exactly one server-held historical candle for the authenticated exam account
 
 ## Replay safety
-The replay cursor, symbol and timeframe are stored server-side. Replay reads at most one candle per request from `ChallengeReplayCandle`, keyed by `(challengeId, sequence)`, rather than querying the shared market-candle series with an offset. Exam enrollment is blocked unless the dataset has a contiguous sequence beginning at zero (verified with count/min/max inside the enrollment transaction). Candle rows are challenge-scoped, ordered, and protected by database constraints for nonnegative sequence and internally consistent OHLC values. The rows must be populated from licensed historical data by a trusted import process before participants can enroll.
+The replay cursor, symbol and timeframe are stored server-side. Replay reads at most one candle per request from `ChallengeReplayCandle`, keyed by `(challengeId, sequence)`, rather than querying the shared market-candle series with an offset. Exam enrollment is blocked unless the dataset has a contiguous sequence beginning at zero (verified with count/min/max inside the enrollment transaction). Candle rows are challenge-scoped, ordered, and protected by database constraints for nonnegative sequence and internally consistent OHLC values. The rows are populated from licensed historical data with the local CLI importer described below; the importer validates CSV structure, ISO-8601 timestamps, strictly increasing candle times, positive decimal prices, OHLC consistency, and numeric precision before atomically replacing a pre-publication dataset. It generates contiguous zero-based sequence values and records an audit event.
 
-This is an initial replay primitive, not a finished anti-cheat system. The repository does not yet include a trusted import/verification pipeline for `ChallengeReplayCandle`; until one exists and loads a contiguous sequence starting at zero, exam enrollment remains unavailable. `hidePriceScale` is stored but not yet enforced; chart prices may still reveal the underlying instrument. A production deployment also needs stronger request throttling, concurrency/load testing, immutable audit retention, replay session policies, and server-side trade execution/risk validation.
+This is an initial replay primitive, not a finished anti-cheat system. The importer must be run only by a trusted operator on a machine with database access, using data the operator is licensed to use. It validates ordering and candle values, but it does not independently prove the vendor source, licensing, completeness of the historical period, or that the timestamps match the declared timeframe. `hidePriceScale` is stored but not yet enforced; chart prices may still reveal the underlying instrument. A production deployment also needs stronger request throttling, concurrency/load testing, immutable audit retention, replay session policies, and server-side trade execution/risk validation.
+
+## Replay dataset import
+
+The CSV file must be UTF-8 with this exact header and six columns (no quoted/comma-containing fields):
+
+```csv
+time,open,high,low,close,volume
+2026-01-05T00:00:00Z,1.10000,1.10100,1.09900,1.10050,12.5
+2026-01-05T00:01:00Z,1.10050,1.10200,1.10000,1.10150,10
+```
+
+Timestamps must be ISO-8601 with `Z` or an explicit UTC offset and strictly increase in file order. Price fields must be positive decimal values fitting DECIMAL(20,10); volume may be empty and otherwise must fit DECIMAL(24,8). Sequence numbers are generated from zero in file order. Weekend/session gaps are permitted; strict chronological ordering is required.
+
+Run after database migrations and Prisma Client generation, from a trusted machine with `DATABASE_URL` configured:
+
+```bash
+npm run replay:import -- <challenge-uuid> <csv-file>
+```
+
+The importer accepts at most 200,000 rows, uses a serializable transaction, and only operates on DRAFT/PENDING_REVIEW challenges with no accounts or participants. A failed import rolls back the replacement. All challenges, including those created by admins, remain pending review until an admin approves them after a contiguous dataset has been loaded.
 
 ## Challenge risk calculation (simulation only)
 
