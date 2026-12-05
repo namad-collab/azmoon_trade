@@ -17,6 +17,16 @@ test("parses valid candles into a zero-based sequence", () => {
   assert.equal(rows[0].volume, "12.5");
 });
 
+test("validates timeframe spacing and allows whole-interval gaps", () => {
+  const validM1 = header + "\\n2026-01-01T00:00:00Z,1,1.1,0.9,1.05,1\\n2026-01-01T00:05:00Z,1.05,1.1,1,1.08,1";
+  assert.equal(parseReplayCsv(validM1, { timeframe: "M1" }).length, 2);
+  const invalidM1 = header + "\\n2026-01-01T00:00:00Z,1,1.1,0.9,1.05,1\\n2026-01-01T00:01:30Z,1.05,1.1,1,1.08,1";
+  assert.throws(() => parseReplayCsv(invalidM1, { timeframe: "M1" }), /whole multiple/);
+  const validM5 = header + "\\n2026-01-01T00:00:00Z,1,1.1,0.9,1.05,1\\n2026-01-01T00:10:00Z,1.05,1.1,1,1.08,1";
+  assert.equal(parseReplayCsv(validM5, { timeframe: "M5" }).length, 2);
+  assert.throws(() => parseReplayCsv(validM5, { timeframe: "X1" }), /Unsupported replay timeframe/);
+});
+
 test("accepts a UTF-8 BOM and explicit UTC offsets", () => {
   const csv = "\uFEFF" + header + "\n2026-01-01T03:30:00+03:30,1,1.1,0.9,1.05,";
   const rows = parseReplayCsv(csv);
