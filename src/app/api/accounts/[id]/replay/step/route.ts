@@ -1,5 +1,6 @@
 import { rejectCrossOriginMutation } from "@/lib/request-security";
 import { NextRequest,NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -42,7 +43,11 @@ export async function POST(request:NextRequest,context:{params:Promise<{id:strin
   },{isolationLevel:"Serializable"});
   if("error" in result) return NextResponse.json({error:result.error},{status:result.status});
   return NextResponse.json(result);
- } catch {
-  return NextResponse.json({error:"پیشروی نمودار انجام نشد؛ دوباره تلاش کنید."},{status:409});
+ } catch (error) {
+  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+   return NextResponse.json({error:"درخواست هم‌زمانی رخ داد؛ دوباره تلاش کنید."},{status:409});
+  }
+  console.error("Replay step failed", error);
+  return NextResponse.json({error:"پیشروی نمودار انجام نشد؛ خطای داخلی رخ داده است."},{status:500});
  }
 }
