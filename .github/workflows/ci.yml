@@ -34,15 +34,8 @@ jobs:
         run: npx prisma validate
       - name: Generate Prisma client
         run: npx prisma generate
-      - name: Generate initial migration SQL artifact
-        run: npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > initial-migration.sql
-      - uses: actions/upload-artifact@v4
-        with:
-          name: prisma-initial-baseline
-          path: initial-migration.sql
-          retention-days: 2
-      - name: Apply schema to clean PostgreSQL
-        run: npx prisma db push --skip-generate
+      - name: Apply migrations to clean PostgreSQL
+        run: npx prisma migrate deploy
       - name: Verify required database tables
         run: npm run db:verify
       - name: Run unit tests
