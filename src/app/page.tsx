@@ -367,6 +367,9 @@ export default function Home() {
       setTrades([]);
       setCandles([]);
       setRisk(null);
+      setLeaderboardId("");
+      setLeaderboardTitle("");
+      setLeaderboardEntries([]);
       setNotice("از حساب خارج شدید.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "خروج انجام نشد.");
