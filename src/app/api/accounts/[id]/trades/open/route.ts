@@ -69,6 +69,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         where: { accountId, status: "OPEN" },
         select: { id: true, side: true, entryPrice: true, quantity: true },
       });
+      if (challenge.maxOpenPositions !== null && openTrades.length >= challenge.maxOpenPositions) {
+        return { error: "به سقف موقعیت‌های باز این آزمون رسیده‌اید.", status: 409 as const };
+      }
+
       const snapshot = calculateAccountSnapshot({
         balance: account.balance.toString(),
         openTrades,
@@ -93,23 +97,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         totalLossLimitPct: challenge.totalLossLimitPct.toString(),
         floatingRiskLimitPct: challenge.floatingRiskLimitPct?.toString() ?? null,
         maxOpenPositions: challenge.maxOpenPositions,
-        openPositions: openTrades.length + 1,
+        openPositions: openTrades.length,
       });
 
       if (risk.status !== "ACTIVE") {
-        const terminalStatus = risk.status === "PASSED" ? "PASSED" : "FAILED";
-        await tx.account.update({ where: { id: accountId }, data: { equity: snapshot.equity, status: terminalStatus } });
-        await tx.challengeParticipant.updateMany({ where: { accountId }, data: { status: terminalStatus } });
-        await tx.auditLog.create({
-          data: {
-            actorUserId: user.id,
-            action: terminalStatus === "PASSED" ? "ACCOUNT_PASSED" : "ACCOUNT_FAILED",
-            entityType: "Account",
-            entityId: accountId,
-            metadata: { breachedRules: risk.breachedRules, metrics: risk.metrics },
-          },
-        });
-        return { error: "با وضعیت فعلی حساب، امکان گشودن موقعیت جدید وجود ندارد.", status: 409 as const };
+        return { error: "وضعیت فعلی حساب اجازهٔ گشودن موقعیت جدید را نمی‌دهد؛ کندل بعدی وضعیت آزمون را نهایی می‌کند.", status: 409 as const };
       }
 
       const trade = await tx.trade.create({
