@@ -3,7 +3,8 @@ import { NextRequest,NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-export async function POST(_request:NextRequest,context:{params:Promise<{id:string}>}){
+export async function POST(request:NextRequest,context:{params:Promise<{id:string}>}){
+ const blocked=rejectCrossOriginMutation(request); if(blocked) return blocked;
  const user=await getCurrentUser();
  if(!user) return NextResponse.json({error:"ابتدا وارد حساب شوید."},{status:401});
  const {id}=await context.params;
