@@ -9,6 +9,7 @@ import { calculateAccountSnapshot } from "@/lib/simulation-engine.js";
 import { evaluateChallengeRisk } from "@/lib/risk-math.js";
 import { calculateTradePnl } from "@/lib/trade-math.js";
 import { centsToMoney, moneyToCents } from "@/lib/simulation-engine.js";
+import { normalizeCandleForHiddenScale } from "@/lib/price-display.js";
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const blocked = rejectCrossOriginMutation(request);
@@ -189,19 +190,31 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         },
       });
 
+      const rawCandle = {
+        time: candle.openedAt.toISOString(),
+        open: candle.open.toString(),
+        high: candle.high.toString(),
+        low: candle.low.toString(),
+        close: candle.close.toString(),
+        volume: candle.volume?.toString() ?? null,
+      };
+      let displayCandle = rawCandle;
+      if (challenge.hidePriceScale) {
+        const reference = await tx.challengeReplayCandle.findUnique({
+          where: { challengeId_sequence: { challengeId: challenge.id, sequence: 0 } },
+          select: { close: true },
+        });
+        if (!reference) return { error: "مبنای نمایش نمودار در دسترس نیست.", status: 409 as const };
+        displayCandle = normalizeCandleForHiddenScale(rawCandle, reference.close.toString());
+      }
+
       return {
-        candle: {
-          time: candle.openedAt.toISOString(),
-          open: candle.open.toString(),
-          high: candle.high.toString(),
-          low: candle.low.toString(),
-          close: candle.close.toString(),
-          volume: candle.volume?.toString() ?? null,
-        },
+        candle: displayCandle,
         cursor: account.replayCursor + 1,
         display: {
           symbol: challenge.hideSymbol ? null : challenge.symbol,
           timeframe: challenge.hideTimeframe ? null : account.replayTimeframe,
+          priceScaleHidden: challenge.hidePriceScale,
         },
         account: { balance: finalBalance, equity: finalEquity, status: nextStatus },
         risk,
