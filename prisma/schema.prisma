@@ -87,6 +87,7 @@ model Challenge {
   dailyLossLimitPct   Decimal                @db.Decimal(8, 3)
   totalLossLimitPct   Decimal                @db.Decimal(8, 3)
   floatingRiskLimitPct Decimal?              @db.Decimal(8, 3)
+  riskTimeZone        String                 @default("UTC")
   hideSymbol          Boolean                @default(false)
   hideTimeframe       Boolean                @default(false)
   hidePriceScale      Boolean                @default(false)
@@ -121,6 +122,7 @@ model Account {
   challenge        Challenge?             @relation(fields: [challengeId], references: [id])
   trades           Trade[]
   participant      ChallengeParticipant?
+  dailyRiskBaselines DailyRiskBaseline[]
 
   @@index([userId, createdAt])
   @@index([challengeId])
@@ -202,4 +204,16 @@ model AuditLog {
 
   @@index([entityType, entityId, createdAt])
   @@index([actorUserId, createdAt])
+}
+
+model DailyRiskBaseline {
+  id             String   @id @default(uuid()) @db.Uuid
+  accountId      String   @db.Uuid
+  dayKey         String   @db.VarChar(10)
+  baselineEquity Decimal  @db.Decimal(18, 2)
+  capturedAt     DateTime @default(now())
+  account        Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, dayKey])
+  @@index([accountId, capturedAt])
 }
