@@ -62,10 +62,12 @@ export default function ManagementPanel({
   user,
   onNotice,
   onError,
+  onUserUpdate,
 }: {
   user: ManagementUser;
   onNotice: (message: string) => void;
   onError: (message: string) => void;
+  onUserUpdate: (update: Partial<ManagementUser>) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [timeZone, setTimeZone] = useState("UTC");
@@ -114,7 +116,7 @@ export default function ManagementPanel({
       if (active) onError(err.message);
     });
     return () => { active = false; };
-  }, [user.role, onError]);
+  }, [user.role]);
 
   async function requestOrganizer() {
     setBusy(true);
@@ -123,6 +125,7 @@ export default function ManagementPanel({
         method: "POST",
         body: "{}",
       });
+      onUserUpdate({ role: "ORGANIZER", organizerApprovedAt: null });
       onNotice(data.message);
     } catch (err) {
       onError(err instanceof Error ? err.message : "ثبت درخواست برگزارکنندگی انجام نشد.");
