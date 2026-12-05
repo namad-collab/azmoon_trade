@@ -63,6 +63,10 @@ npm run replay:import -- <challenge-uuid> <csv-file>
 
 The importer accepts at most 200,000 rows, uses a serializable transaction, and only operates on DRAFT/PENDING_REVIEW challenges with no accounts or participants. A failed import rolls back the replacement. All challenges, including those created by admins, remain pending review until an admin approves them after a contiguous dataset has been loaded.
 
+## Database migration status
+
+The current migration directory contains incremental changes but does not yet include a complete initial baseline migration. CI applies the current Prisma schema to a clean PostgreSQL service with `prisma db push` and verifies required tables; this is a schema smoke test, not proof that `prisma migrate deploy` can initialize a new production database. Before the first deployment, add and test a proper baseline migration (or explicitly baseline an existing database) and validate the full migration chain.
+
 ## Simulated trade engine
 
 Trade requests never accept an entry or exit price from the browser. Opening and closing use the close of the most recently delivered challenge replay candle (replayCursor - 1). The server validates ownership, account/challenge state, quantity precision and the current challenge-day baseline inside a serializable transaction.
