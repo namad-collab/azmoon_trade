@@ -49,6 +49,8 @@ Important boundaries:
 
 ## Security and remaining work
 - The browser-only prototype in index.html is not connected to this backend.
+- Challenge review uses a conditional state transition inside a serializable transaction so only one reviewer can approve/reject a pending challenge; review queues and public challenge listings are capped at 100 records per response, and expired challenges are omitted from the public listing.
+- Replay step distinguishes serialization conflicts (409) from unexpected server failures (500). It still reads from the shared MarketCandle symbol/timeframe series using an offset cursor; a production exam needs an explicit immutable per-challenge replay dataset/window and stronger concealment design. Hiding symbol metadata does not make OHLC values anonymous, and `hidePriceScale` is not enforced by this API.
 - Public registration always creates a regular USER; never grant ADMIN through public input.
 - Same-origin checks are applied to browser mutation routes using the canonical `APP_URL`; requests without an `Origin` header are rejected. Keep this value aligned with the public application origin.
 - Add distributed rate limiting, email verification, password reset, integration/security tests and monitoring before public launch.
