@@ -1,0 +1,46 @@
+import { NextRequest,NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+
+export async function POST(_request:NextRequest,context:{params:Promise<{id:string}>}){
+ const user=await getCurrentUser();
+ if(!user) return NextResponse.json({error:"ابتدا وارد حساب شوید."},{status:401});
+ const {id}=await context.params;
+ const now=new Date();
+ try {
+  const result=await prisma.$transaction(async tx=>{
+   const account=await tx.account.findFirst({
+    where:{id,userId:user.id,mode:"EXAM",status:"ACTIVE"},
+    include:{challenge:true}
+   });
+   if(!account || !account.challenge) return {error:"حساب آزمون فعال یافت نشد.",status:404 as const};
+   const challenge=account.challenge;
+   if(!["PUBLISHED","RUNNING"].includes(challenge.status) || challenge.startsAt>now || challenge.endsAt<=now) return {error:"این آزمون در حال حاضر فعال نیست.",status:409 as const};
+   if(!account.replaySymbol || !account.replayTimeframe) return {error:"تنظیمات بازپخش حساب ناقص است.",status:409 as const};
+   if(account.lastReplayStepAt && now.getTime()-account.lastReplayStepAt.getTime()<350) return {error:"برای دریافت کندل بعدی کمی صبر کنید.",status:429 as const};
+   const rows=await tx.marketCandle.findMany({
+    where:{symbol:account.replaySymbol,timeframe:account.replayTimeframe},
+    orderBy:{openedAt:"asc"},
+    skip:account.replayCursor,
+    take:1
+   });
+   const candle=rows[0];
+   if(!candle) return {error:"به انتهای داده‌های این آزمون رسیده‌اید.",status:404 as const};
+   const advanced=await tx.account.updateMany({
+    where:{id:account.id,userId:user.id,replayCursor:account.replayCursor},
+    data:{replayCursor:{increment:1},lastReplayStepAt:now}
+   });
+   if(advanced.count!==1) return {error:"وضعیت بازپخش تغییر کرده است؛ دوباره تلاش کنید.",status:409 as const};
+   await tx.auditLog.create({data:{actorUserId:user.id,action:"REPLAY_CANDLE_ADVANCED",entityType:"Account",entityId:account.id,metadata:{cursor:account.replayCursor}}});
+   return {
+    candle:{time:candle.openedAt.toISOString(),open:candle.open.toString(),high:candle.high.toString(),low:candle.low.toString(),close:candle.close.toString(),volume:candle.volume?.toString()??null},
+    cursor:account.replayCursor+1,
+    display:{symbol:challenge.hideSymbol?null:challenge.symbol,timeframe:challenge.hideTimeframe?null:account.replayTimeframe}
+   };
+  },{isolationLevel:"Serializable"});
+  if("error" in result) return NextResponse.json({error:result.error},{status:result.status});
+  return NextResponse.json(result);
+ } catch {
+  return NextResponse.json({error:"پیشروی نمودار انجام نشد؛ دوباره تلاش کنید."},{status:409});
+ }
+}
