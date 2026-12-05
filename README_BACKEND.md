@@ -30,7 +30,9 @@ Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, ti
 - `POST /api/admin/users/:id/approve-organizer`
 - `GET /api/admin/challenges/pending`
 - `POST /api/admin/challenges/:id/review`
-- `POST /api/accounts/:id/replay/step` — advances exactly one server-held historical candle for the authenticated exam account
+- `POST /api/accounts/:id/replay/step` — advances exactly one server-held historical candle and recalculates simulation equity/risk
+- `POST /api/accounts/:id/trades/open` — opens a simulated LONG/SHORT position at the last candle close already delivered to the participant
+- `POST /api/accounts/:id/trades/:tradeId/close` — closes an owned open position at the last candle close already delivered to the participant
 
 ## Replay safety
 The replay cursor, symbol and timeframe are stored server-side. Replay reads at most one candle per request from `ChallengeReplayCandle`, keyed by `(challengeId, sequence)`, rather than querying the shared market-candle series with an offset. Exam enrollment is blocked unless the dataset has a contiguous sequence beginning at zero (verified with count/min/max inside the enrollment transaction). Candle rows are challenge-scoped, ordered, and protected by database constraints for nonnegative sequence and internally consistent OHLC values. The rows are populated from licensed historical data with the local CLI importer described below; the importer validates CSV structure, ISO-8601 timestamps, strictly increasing candle times, positive decimal prices, OHLC consistency, and numeric precision before atomically replacing a pre-publication dataset. It generates contiguous zero-based sequence values and records an audit event.
