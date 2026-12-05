@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 
 class ChallengeUnavailableError extends Error {}
 class ParticipantAlreadyJoinedError extends Error {}
+class ReplayDatasetUnavailableError extends Error {}
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const blocked = rejectCrossOriginMutation(request);
@@ -32,6 +33,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       ) {
         throw new ChallengeUnavailableError();
       }
+
+      const firstReplayCandle = await tx.challengeReplayCandle.findUnique({
+        where: { challengeId_sequence: { challengeId: id, sequence: 0 } },
+        select: { challengeId: true },
+      });
+      if (!firstReplayCandle) throw new ReplayDatasetUnavailableError();
 
       const existing = await tx.challengeParticipant.findUnique({
         where: { challengeId_userId: { challengeId: id, userId: user.id } },
@@ -76,6 +83,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   } catch (error) {
     if (error instanceof ChallengeUnavailableError) {
       return NextResponse.json({ error: "این آزمون در حال حاضر قابل ثبت‌نام نیست." }, { status: 404 });
+    }
+    if (error instanceof ReplayDatasetUnavailableError) {
+      return NextResponse.json({ error: "دادهٔ تاریخی این آزمون هنوز آماده نیست." }, { status: 409 });
     }
     if (error instanceof ParticipantAlreadyJoinedError) {
       return NextResponse.json({ error: "قبلاً در این آزمون ثبت‌نام کرده‌اید." }, { status: 409 });
