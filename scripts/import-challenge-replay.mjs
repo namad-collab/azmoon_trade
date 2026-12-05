@@ -2,18 +2,19 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { parseReplayCsv } from "../src/lib/replay-csv.js";
+import { isSupportedReplayTimeframe } from "../src/lib/replay-validation.js";
 
 const prisma = new PrismaClient();
 
 async function main() {
   const challengeId = process.argv[2];
-  const csvPath = process.argv[3];
-  if (!challengeId || !csvPath) {
-    throw new Error("Usage: npm run replay:import -- <challenge-uuid> <csv-file>");
+  const timeframe = process.argv[3];
+  const csvPath = process.argv[4];
+  if (!challengeId || !timeframe || !csvPath || !isSupportedReplayTimeframe(timeframe)) {
+    throw new Error("Usage: npm run replay:import -- <challenge-uuid> <timeframe> <csv-file>");
   }
-
   const csv = await readFile(path.resolve(csvPath), "utf8");
-  const rows = parseReplayCsv(csv);
+  const rows = parseReplayCsv(csv, { timeframe });
 
   await prisma.$transaction(async (tx) => {
     const challenge = await tx.challenge.findUnique({
@@ -32,15 +33,14 @@ async function main() {
     if (challenge._count.participants !== 0 || challenge._count.accounts !== 0) {
       throw new Error("Replay data cannot be replaced after an account or participant exists");
     }
-    if (!challenge.allowedTimeframes[0]) throw new Error("Challenge has no configured timeframe");
-
-    // Replace is allowed only before publication and before enrollment. All
-    // deletes, inserts, and the audit record commit or roll back together.
-    await tx.challengeReplayCandle.deleteMany({ where: { challengeId } });
+    if (!challenge.allowedTimeframes.includes(timeframe)) throw new Error("Timeframe is not allowed for this challenge");
+    // Replace only this timeframe; preserve all other imported datasets.
+    await tx.challengeReplayCandle.deleteMany({ where: { challengeId, timeframe } });
     for (let offset = 0; offset < rows.length; offset += 1000) {
       await tx.challengeReplayCandle.createMany({
         data: rows.slice(offset, offset + 1000).map((row) => ({
           challengeId,
+          timeframe,
           ...row,
         })),
       });
@@ -52,7 +52,7 @@ async function main() {
         entityId: challengeId,
         metadata: {
           rowCount: rows.length,
-          timeframe: challenge.allowedTimeframes[0],
+          timeframe,
           firstCandleAt: rows[0].openedAt.toISOString(),
           lastCandleAt: rows[rows.length - 1].openedAt.toISOString(),
           sourceFileName: path.basename(csvPath),
@@ -68,6 +68,7 @@ async function main() {
   process.stdout.write(JSON.stringify({
     success: true,
     challengeId,
+    timeframe,
     rowCount: rows.length,
     firstCandleAt: rows[0].openedAt.toISOString(),
     lastCandleAt: rows[rows.length - 1].openedAt.toISOString(),
