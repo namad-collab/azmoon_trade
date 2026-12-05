@@ -94,7 +94,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       });
 
       const finalStatus = risk.status === "PASSED" ? "PASSED" : "FAILED";
-      let realizedTotal = 0n;
+      let realizedTotal = BigInt(0);
       for (const trade of openTrades) {
         const realizedPnl = calculateTradePnl({
           side: trade.side,
