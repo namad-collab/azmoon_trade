@@ -65,7 +65,7 @@ The importer accepts at most 200,000 rows, uses a serializable transaction, and 
 
 ## Database migration status
 
-The current migration directory contains incremental changes but does not yet include a complete initial baseline migration. CI applies the current Prisma schema to a clean PostgreSQL service with `prisma db push` and verifies required tables; this is a schema smoke test, not proof that `prisma migrate deploy` can initialize a new production database. Before the first deployment, add and test a proper baseline migration (or explicitly baseline an existing database) and validate the full migration chain.
+A complete initial PostgreSQL baseline migration is now included. CI runs `prisma migrate deploy` against a clean PostgreSQL service and verifies the required tables afterward. Existing deployed databases, if any, must still be explicitly baselined before adopting this new migration history; do not run it blindly against a database with existing tables.
 
 ## Simulated trade engine
 
