@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { createSession } from "@/lib/auth";
 const schema=z.object({email:z.string().email().max(254),password:z.string().min(12).max(128),displayName:z.string().trim().min(2).max(60)});
 export async function POST(request:NextRequest) {
+ const blocked=rejectCrossOriginMutation(request); if(blocked) return blocked;
  const parsed=schema.safeParse(await request.json().catch(()=>null));
  if(!parsed.success) return NextResponse.json({error:"اطلاعات نامعتبر است؛ رمز عبور باید حداقل ۱۲ کاراکتر باشد."},{status:400});
  const email=parsed.data.email.toLowerCase();
