@@ -1,1 +1,551 @@
-export default function Home() { return <main style={{maxWidth:900,margin:"10vh auto",padding:24}}><p style={{color:"#21c58b",letterSpacing:2}}>AZMOON TRADE</p><h1>زیرساخت پلتفرم آزمون ترید آماده توسعه است</h1><p style={{color:"#91a1bb",lineHeight:2}}>این نسخه شامل پایه Next.js، API احراز هویت، مدل داده PostgreSQL و گردش‌کار اولیه آزمون‌هاست. رابط کاربری کامل در مرحله بعد به API متصل می‌شود.</p><a href="/api/health" style={{color:"#77a9ff"}}>بررسی وضعیت سرویس</a></main>; }
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+
+type User = { id: string; email: string; displayName: string; role: string };
+type Challenge = {
+  id: string;
+  title: string;
+  description: string;
+  startingBalance: string;
+  maxOpenPositions: number | null;
+  startsAt: string;
+  endsAt: string;
+  profitTargetPct: string;
+  dailyLossLimitPct: string;
+  totalLossLimitPct: string;
+};
+type Account = {
+  id: string;
+  challengeId?: string | null;
+  challengeTitle?: string;
+  status: string;
+  balance: string;
+  equity: string;
+  replayCursor: number;
+};
+type Trade = {
+  id: string;
+  side: "LONG" | "SHORT";
+  quantity: string;
+  entryPrice: string;
+  exitPrice: string | null;
+  status: "OPEN" | "CLOSED" | "CANCELLED";
+  realizedPnl: string | null;
+  unrealizedPnl: string | null;
+  openedAt: string;
+  closedAt: string | null;
+};
+type Candle = {
+  time: string;
+  open: string;
+  high: string;
+  low: string;
+  close: string;
+  volume: string | null;
+};
+type Risk = {
+  status: string;
+  breachedRules: string[];
+  metrics: Record<string, string | boolean>;
+};
+
+async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": "application/json",
+      ...(init.headers ?? {}),
+    },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(typeof data.error === "string" ? data.error : "درخواست انجام نشد.");
+  }
+  return data as T;
+}
+
+const panelStyle = {
+  background: "#121b30",
+  border: "1px solid #25324b",
+  borderRadius: 16,
+  padding: 20,
+} as const;
+
+const buttonStyle = {
+  background: "#2764d8",
+  color: "#fff",
+  border: 0,
+  borderRadius: 9,
+  padding: "10px 15px",
+  cursor: "pointer",
+  fontWeight: 700,
+} as const;
+
+const inputStyle = {
+  width: "100%",
+  boxSizing: "border-box" as const,
+  background: "#0b1324",
+  color: "#eef3ff",
+  border: "1px solid #34435e",
+  borderRadius: 9,
+  padding: "11px 12px",
+  marginTop: 6,
+};
+
+export default function Home() {
+  const [ready, setReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const [challenges, setChallenges] = useState<Challenge[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [accountId, setAccountId] = useState("");
+  const [account, setAccount] = useState<Account | null>(null);
+  const [trades, setTrades] = useState<Trade[]>([]);
+  const [candles, setCandles] = useState<Candle[]>([]);
+  const [risk, setRisk] = useState<Risk | null>(null);
+  const [display, setDisplay] = useState<{ symbol: string | null; timeframe: string | null } | null>(null);
+  const [side, setSide] = useState<"LONG" | "SHORT">("LONG");
+  const [quantity, setQuantity] = useState("1");
+
+  async function refreshDashboard() {
+    const [challengeData, accountData] = await Promise.all([
+      api<{ challenges: Challenge[] }>("/api/challenges"),
+      api<{ accounts: Account[] }>("/api/accounts"),
+    ]);
+    setChallenges(challengeData.challenges);
+    setAccounts(accountData.accounts);
+    if (!accountId && accountData.accounts.length > 0) {
+      setAccountId(accountData.accounts[0].id);
+    }
+  }
+
+  async function refreshTrades(id = accountId) {
+    if (!id) return;
+    const data = await api<{ account: Account; trades: Trade[] }>(`/api/accounts/${id}/trades`);
+    setAccount(data.account);
+    setTrades(data.trades);
+  }
+
+  useEffect(() => {
+    let active = true;
+    api<{ user: User }>("/api/auth/me")
+      .then((data) => {
+        if (active) setUser(data.user);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setReady(true);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    Promise.all([
+      api<{ challenges: Challenge[] }>("/api/challenges"),
+      api<{ accounts: Account[] }>("/api/accounts"),
+    ]).then(([challengeData, accountData]) => {
+      if (!active) return;
+      setChallenges(challengeData.challenges);
+      setAccounts(accountData.accounts);
+      if (!accountId && accountData.accounts.length > 0) setAccountId(accountData.accounts[0].id);
+    }).catch((err: Error) => {
+      if (active) setError(err.message);
+    });
+    return () => { active = false; };
+  }, [user]);
+
+  useEffect(() => {
+    if (!accountId) {
+      setAccount(null);
+      setTrades([]);
+      setCandles([]);
+      setRisk(null);
+      setDisplay(null);
+      return;
+    }
+    let active = true;
+    setCandles([]);
+    setRisk(null);
+    setDisplay(null);
+    api<{ account: Account; trades: Trade[] }>(`/api/accounts/${accountId}/trades`)
+      .then((data) => {
+        if (!active) return;
+        setAccount(data.account);
+        setTrades(data.trades);
+      })
+      .catch((err: Error) => {
+        if (active) setError(err.message);
+      });
+    return () => { active = false; };
+  }, [accountId]);
+
+  async function submitAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const endpoint = authMode === "login" ? "/api/auth/login" : "/api/auth/register";
+      const payload = authMode === "login"
+        ? { email, password }
+        : { email, password, displayName };
+      const data = await api<{ user: User }>(endpoint, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      setUser(data.user);
+      setPassword("");
+      setNotice("ورود به حساب با موفقیت انجام شد.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "خطا در احراز هویت.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function joinChallenge(challengeId: string) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const data = await api<{ account: Account }>("/api/challenges/" + challengeId + "/join", {
+        method: "POST",
+        body: "{}",
+      });
+      setAccountId(data.account.id);
+      setAccount(data.account);
+      setCandles([]);
+      setTrades([]);
+      setRisk(null);
+      setNotice("حساب آزمون ساخته شد. برای شروع، کندل اول را دریافت کنید.");
+      const refreshed = await api<{ accounts: Account[] }>("/api/accounts");
+      setAccounts(refreshed.accounts);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "ثبت‌نام در آزمون انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function advanceReplay() {
+    if (!accountId) return;
+    setBusy(true);
+    setError("");
+    try {
+      const data = await api<{
+        candle: Candle;
+        account: Account;
+        risk: Risk;
+        display: { symbol: string | null; timeframe: string | null };
+      }>(`/api/accounts/${accountId}/replay/step`, { method: "POST", body: "{}" });
+      setCandles((current) => [...current, data.candle].slice(-40));
+      setAccount(data.account);
+      setRisk(data.risk);
+      setDisplay(data.display);
+      await refreshTrades();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "دریافت کندل انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openTrade(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!accountId) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/accounts/${accountId}/trades/open`, {
+        method: "POST",
+        body: JSON.stringify({ side, quantity }),
+      });
+      await refreshTrades();
+      setNotice("موقعیت شبیه‌سازی‌شده ثبت شد.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "ثبت موقعیت انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function closeTrade(tradeId: string) {
+    if (!accountId) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/accounts/${accountId}/trades/${tradeId}/close`, {
+        method: "POST",
+        body: "{}",
+      });
+      await refreshTrades();
+      setNotice("موقعیت بسته شد.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "بستن موقعیت انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function finalizeAccount() {
+    if (!accountId) return;
+    setBusy(true);
+    setError("");
+    try {
+      const data = await api<{ account: Account; risk: Risk }>(`/api/accounts/${accountId}/finalize`, {
+        method: "POST",
+        body: "{}",
+      });
+      setAccount(data.account);
+      setRisk(data.risk);
+      await refreshTrades();
+      setNotice("حساب آزمون نهایی شد.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "نهایی‌سازی حساب انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function logout() {
+    setBusy(true);
+    try {
+      await api("/api/auth/logout", { method: "POST", body: "{}" });
+      setUser(null);
+      setAccounts([]);
+      setChallenges([]);
+      setAccountId("");
+      setAccount(null);
+      setTrades([]);
+      setCandles([]);
+      setRisk(null);
+      setNotice("از حساب خارج شدید.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "خروج انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const joinedChallengeIds = new Set(accounts.map((item) => item.challengeId).filter(Boolean));
+
+  return (
+    <main style={{ maxWidth: 1180, margin: "0 auto", padding: "30px 18px 70px" }}>
+      <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, marginBottom: 28 }}>
+        <div>
+          <div style={{ color: "#62d6b0", fontWeight: 800, letterSpacing: 2, fontSize: 12 }}>AZMOON TRADE</div>
+          <h1 style={{ margin: "8px 0 0", fontSize: 28 }}>سامانه آزمون و شبیه‌سازی معاملات</h1>
+        </div>
+        {user && (
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <span style={{ color: "#b7c5dd", fontSize: 14 }}>{user.displayName}</span>
+            <button onClick={logout} disabled={busy} style={{ ...buttonStyle, background: "#293750" }}>خروج</button>
+          </div>
+        )}
+      </header>
+
+      {error && <div role="alert" style={{ ...panelStyle, borderColor: "#8c3d4b", color: "#ffb9c1", marginBottom: 16 }}>{error}</div>}
+      {notice && <div role="status" style={{ ...panelStyle, borderColor: "#276b59", color: "#8de3c5", marginBottom: 16 }}>{notice}</div>}
+
+      {!ready ? (
+        <section style={panelStyle}>در حال بررسی نشست کاربری...</section>
+      ) : !user ? (
+        <section style={{ ...panelStyle, maxWidth: 460, margin: "50px auto" }}>
+          <h2 style={{ marginTop: 0 }}>{authMode === "login" ? "ورود به حساب" : "ساخت حساب کاربری"}</h2>
+          <form onSubmit={submitAuth} style={{ display: "grid", gap: 14 }}>
+            {authMode === "register" && (
+              <label>نام نمایشی
+                <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} required minLength={2} maxLength={60} style={inputStyle} />
+              </label>
+            )}
+            <label>ایمیل
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} style={inputStyle} />
+            </label>
+            <label>رمز عبور
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={authMode === "register" ? 12 : 1} maxLength={128} style={inputStyle} />
+            </label>
+            <button type="submit" disabled={busy} style={buttonStyle}>{busy ? "در حال انجام..." : authMode === "login" ? "ورود" : "ثبت‌نام"}</button>
+          </form>
+          <button
+            onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setError(""); }}
+            style={{ background: "transparent", border: 0, color: "#8fb5ff", cursor: "pointer", marginTop: 18 }}
+          >
+            {authMode === "login" ? "حساب ندارید؟ ثبت‌نام کنید" : "قبلاً حساب ساخته‌اید؟ وارد شوید"}
+          </button>
+          <p style={{ color: "#8191ac", fontSize: 12, lineHeight: 1.9, marginBottom: 0 }}>
+            این سامانه برای تمرین و ارزیابی آموزشی است. معاملات واقعی و اتصال به کارگزاری در این نسخه وجود ندارد.
+          </p>
+        </section>
+      ) : (
+        <div style={{ display: "grid", gap: 20 }}>
+          <section style={panelStyle}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+              <div>
+                <h2 style={{ margin: "0 0 6px" }}>آزمون‌های منتشرشده</h2>
+                <p style={{ color: "#91a1bb", margin: 0, fontSize: 13 }}>برای شرکت در آزمون، حساب شبیه‌سازی مستقل ایجاد کنید.</p>
+              </div>
+              <span style={{ color: "#91a1bb", fontSize: 12 }}>{challenges.length} آزمون</span>
+            </div>
+            {challenges.length === 0 ? (
+              <p style={{ color: "#91a1bb" }}>در حال حاضر آزمون منتشرشده‌ای وجود ندارد.</p>
+            ) : (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(230px,1fr))", gap: 12, marginTop: 16 }}>
+                {challenges.map((challenge) => {
+                  const joined = joinedChallengeIds.has(challenge.id);
+                  return (
+                    <article key={challenge.id} style={{ background: "#0b1324", border: "1px solid #293953", borderRadius: 12, padding: 15 }}>
+                      <h3 style={{ margin: "0 0 8px" }}>{challenge.title}</h3>
+                      <p style={{ color: "#9aabc5", fontSize: 13, minHeight: 38, lineHeight: 1.8 }}>{challenge.description || "آزمون شبیه‌سازی معاملات"}</p>
+                      <div style={{ color: "#c4d1e7", fontSize: 12, lineHeight: 2 }}>
+                        <div>موجودی آغازین: {String(challenge.startingBalance)}</div>
+                        <div>هدف سود: {String(challenge.profitTargetPct)}٪</div>
+                        <div>حد زیان روزانه: {String(challenge.dailyLossLimitPct)}٪</div>
+                        <div>پایان: {new Date(challenge.endsAt).toLocaleString("fa-IR")}</div>
+                      </div>
+                      <button
+                        disabled={busy || joined}
+                        onClick={() => joinChallenge(challenge.id)}
+                        style={{ ...buttonStyle, width: "100%", marginTop: 12, background: joined ? "#293750" : "#2764d8" }}
+                      >
+                        {joined ? "حساب این آزمون را دارید" : "شرکت در آزمون"}
+                      </button>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <section style={panelStyle}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+              <h2 style={{ margin: 0 }}>حساب شبیه‌سازی</h2>
+              <select
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                style={{ ...inputStyle, width: "auto", minWidth: 220, marginTop: 0 }}
+              >
+                <option value="">انتخاب حساب</option>
+                {accounts.map((item) => <option key={item.id} value={item.id}>{item.challengeTitle} — {item.status}</option>)}
+              </select>
+            </div>
+
+            {!accountId ? (
+              <p style={{ color: "#91a1bb" }}>برای شروع، از بخش آزمون‌ها در یک آزمون شرکت کنید.</p>
+            ) : (
+              <>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10, marginTop: 16 }}>
+                  <div style={{ background: "#0b1324", borderRadius: 10, padding: 13 }}>
+                    <small style={{ color: "#91a1bb" }}>موجودی</small>
+                    <div style={{ fontSize: 20, fontWeight: 800, marginTop: 5 }}>{account?.balance ?? "—"}</div>
+                  </div>
+                  <div style={{ background: "#0b1324", borderRadius: 10, padding: 13 }}>
+                    <small style={{ color: "#91a1bb" }}>اکوییتی</small>
+                    <div style={{ fontSize: 20, fontWeight: 800, marginTop: 5 }}>{account?.equity ?? "—"}</div>
+                  </div>
+                  <div style={{ background: "#0b1324", borderRadius: 10, padding: 13 }}>
+                    <small style={{ color: "#91a1bb" }}>وضعیت</small>
+                    <div style={{ fontSize: 20, fontWeight: 800, marginTop: 5 }}>{account?.status ?? "—"}</div>
+                  </div>
+                  <div style={{ background: "#0b1324", borderRadius: 10, padding: 13 }}>
+                    <small style={{ color: "#91a1bb" }}>کندل‌های دریافت‌شده</small>
+                    <div style={{ fontSize: 20, fontWeight: 800, marginTop: 5 }}>{account?.replayCursor ?? 0}</div>
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
+                  <button onClick={advanceReplay} disabled={busy || account?.status !== "ACTIVE"} style={buttonStyle}>دریافت کندل بعدی</button>
+                  <button onClick={finalizeAccount} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#72512a" }}>نهایی‌سازی آزمون</button>
+                  {display && <span style={{ color: "#91a1bb", alignSelf: "center", fontSize: 13 }}>{display.symbol ?? "نماد مخفی"} / {display.timeframe ?? "تایم‌فریم مخفی"}</span>}
+                </div>
+
+                {risk && (
+                  <div style={{ background: "#0b1324", borderRadius: 10, padding: 14, marginTop: 16 }}>
+                    <strong>ارزیابی ریسک: {risk.status}</strong>
+                    <div style={{ display: "flex", gap: 18, flexWrap: "wrap", color: "#b8c7df", fontSize: 13, marginTop: 8 }}>
+                      {Object.entries(risk.metrics).map(([key, value]) => <span key={key}>{key}: {String(value)}</span>)}
+                    </div>
+                    {risk.breachedRules.length > 0 && <p style={{ color: "#ff9da8" }}>قوانین نقض‌شده: {risk.breachedRules.join("، ")}</p>}
+                  </div>
+                )}
+
+                <div style={{ marginTop: 18 }}>
+                  <h3>کندل‌های اخیر</h3>
+                  {candles.length === 0 ? <p style={{ color: "#91a1bb" }}>برای مشاهدهٔ داده‌ها، کندل بعدی را دریافت کنید.</p> : (
+                    <div style={{ overflowX: "auto" }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 520 }}>
+                        <thead><tr>{["زمان","بازشدن","بیشینه","کمینه","بسته‌شدن"].map((label) => <th key={label} style={{ textAlign: "right", padding: 9, color: "#91a1bb", borderBottom: "1px solid #293953" }}>{label}</th>)}</tr></thead>
+                        <tbody>
+                          {[...candles].reverse().map((candle, index) => (
+                            <tr key={candle.time + index}>
+                              <td style={{ padding: 9, borderBottom: "1px solid #1d2a40" }}>{new Date(candle.time).toLocaleString("fa-IR")}</td>
+                              <td style={{ padding: 9 }}>{candle.open}</td>
+                              <td style={{ padding: 9 }}>{candle.high}</td>
+                              <td style={{ padding: 9 }}>{candle.low}</td>
+                              <td style={{ padding: 9 }}>{candle.close}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 18, marginTop: 22 }}>
+                  <form onSubmit={openTrade} style={{ background: "#0b1324", borderRadius: 12, padding: 15 }}>
+                    <h3 style={{ marginTop: 0 }}>ثبت موقعیت شبیه‌سازی</h3>
+                    <label>جهت موقعیت
+                      <select value={side} onChange={(e) => setSide(e.target.value as "LONG" | "SHORT")} style={inputStyle}>
+                        <option value="LONG">خرید (LONG)</option>
+                        <option value="SHORT">فروش (SHORT)</option>
+                      </select>
+                    </label>
+                    <label style={{ display: "block", marginTop: 12 }}>حجم
+                      <input value={quantity} onChange={(e) => setQuantity(e.target.value)} required inputMode="decimal" style={inputStyle} />
+                    </label>
+                    <button type="submit" disabled={busy || account?.status !== "ACTIVE" || !account?.replayCursor} style={{ ...buttonStyle, width: "100%", marginTop: 14 }}>بازکردن موقعیت</button>
+                    <p style={{ color: "#7f91ad", fontSize: 11, lineHeight: 1.8 }}>قیمت ورود از آخرین کندل مشاهده‌شده دریافت می‌شود؛ این نسخه کارمزد، اهرم و حدضرر/حدسود خودکار را شبیه‌سازی نمی‌کند.</p>
+                  </form>
+
+                  <div style={{ background: "#0b1324", borderRadius: 12, padding: 15 }}>
+                    <h3 style={{ marginTop: 0 }}>معاملات حساب</h3>
+                    {trades.length === 0 ? <p style={{ color: "#91a1bb", fontSize: 13 }}>هنوز معامله‌ای ثبت نشده است.</p> : (
+                      <div style={{ display: "grid", gap: 10 }}>
+                        {trades.map((trade) => (
+                          <div key={trade.id} style={{ borderBottom: "1px solid #293953", paddingBottom: 10 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                              <strong>{trade.side === "LONG" ? "خرید" : "فروش"} — {trade.quantity}</strong>
+                              <span style={{ color: trade.status === "OPEN" ? "#e6c27b" : "#91a1bb" }}>{trade.status}</span>
+                            </div>
+                            <div style={{ color: "#a9b8d0", fontSize: 12, marginTop: 5 }}>ورود: {trade.entryPrice} | خروج: {trade.exitPrice ?? "—"}</div>
+                            <div style={{ color: "#a9b8d0", fontSize: 12, marginTop: 4 }}>سود/زیان: {trade.status === "OPEN" ? trade.unrealizedPnl ?? "—" : trade.realizedPnl ?? "—"}</div>
+                            {trade.status === "OPEN" && (
+                              <button onClick={() => closeTrade(trade.id)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#8b3947", padding: "7px 11px", marginTop: 8 }}>بستن موقعیت</button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </section>
+          <p style={{ color: "#71839f", fontSize: 12, lineHeight: 1.9 }}>
+            تمام عملیات این صفحه آموزشی و شبیه‌سازی‌شده‌اند. داده‌ها از مجموعهٔ تاریخی آزمون خوانده می‌شوند و هیچ سفارشی به بازار یا کارگزاری ارسال نمی‌شود.
+          </p>
+        </div>
+      )}
+    </main>
+  );
+}
