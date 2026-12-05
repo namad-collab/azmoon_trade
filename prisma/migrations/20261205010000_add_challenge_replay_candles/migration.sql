@@ -20,3 +20,17 @@ ALTER TABLE "ChallengeReplayCandle"
 ADD CONSTRAINT "ChallengeReplayCandle_challengeId_fkey"
 FOREIGN KEY ("challengeId") REFERENCES "Challenge"("id")
 ON DELETE CASCADE ON UPDATE CASCADE;
+
+ALTER TABLE "ChallengeReplayCandle"
+ADD CONSTRAINT "ChallengeReplayCandle_sequence_nonnegative_check"
+CHECK ("sequence" >= 0);
+
+ALTER TABLE "ChallengeReplayCandle"
+ADD CONSTRAINT "ChallengeReplayCandle_ohlc_consistency_check"
+CHECK (
+    "high" >= "low"
+    AND "high" >= "open"
+    AND "high" >= "close"
+    AND "low" <= "open"
+    AND "low" <= "close"
+);
