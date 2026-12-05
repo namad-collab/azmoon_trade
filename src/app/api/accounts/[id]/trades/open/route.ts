@@ -11,7 +11,7 @@ import { calculateTradePnl } from "@/lib/trade-math.js";
 
 const schema = z.object({
   side: z.enum(["LONG", "SHORT"]),
-  quantity: z.string().regex(/^(?:0|[1-9]\\d{0,11})(?:\\.\\d{1,6})?$/),
+  quantity: z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:[.][0-9]{1,6})?$/),
 });
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
