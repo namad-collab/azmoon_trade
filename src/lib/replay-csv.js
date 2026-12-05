@@ -48,6 +48,7 @@ export function parseReplayCsv(text) {
     const openedAt = new Date(timeRaw);
     const time = openedAt.getTime();
     if (!Number.isFinite(time)) fail("Line " + (lineIndex + 1) + ": invalid timestamp");
+    if (time > Date.now()) fail("Line " + (lineIndex + 1) + ": future candles are not allowed");
     if (time <= previousTime) fail("Line " + (lineIndex + 1) + ": timestamps must be strictly increasing");
     previousTime = time;
 
