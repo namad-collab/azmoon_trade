@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateAccountSnapshot, centsToMoney, moneyToCents } from "./simulation-engine.js";
+import { calculateAccountSnapshot, calculateReturnPct, centsToMoney, moneyToCents } from "./simulation-engine.js";
 
 test("marks long and short positions at the latest replay close", () => {
   const result = calculateAccountSnapshot({
@@ -44,4 +44,17 @@ test("rejects incomplete or malformed snapshots", () => {
     markPrice: "0",
     openTrades: [{ id: "x", side: "LONG", entryPrice: "10", quantity: "1" }],
   }), /greater than zero/);
+});
+
+test("calculates final return percentage with four-place fixed-point rounding", () => {
+  assert.equal(calculateReturnPct({ initialBalance: "10000.00", finalBalance: "10500.00" }), "5.0000");
+  assert.equal(calculateReturnPct({ initialBalance: "10000.00", finalBalance: "9500.00" }), "-5.0000");
+  assert.equal(calculateReturnPct({ initialBalance: "3.00", finalBalance: "3.01" }), "0.3333");
+  assert.equal(calculateReturnPct({ initialBalance: "3.00", finalBalance: "2.99" }), "-0.3333");
+  assert.equal(calculateReturnPct({ initialBalance: "100.00", finalBalance: "100.00" }), "0.0000");
+});
+
+test("rejects invalid initial balance and return percentages outside the database column", () => {
+  assert.throws(() => calculateReturnPct({ initialBalance: "0.00", finalBalance: "1.00" }), /positive/);
+  assert.throws(() => calculateReturnPct({ initialBalance: "1.00", finalBalance: "1000001.00" }), /DECIMAL/);
 });
