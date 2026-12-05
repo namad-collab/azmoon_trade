@@ -18,7 +18,7 @@ This branch introduces the first server-side foundation for Azmoon Trade.
 6. Start the app: `npm run dev`.
 
 ## Tests
-Run `npm test` to execute the origin-policy unit tests. CI runs these tests before the production build.
+Run `npm test` to execute the origin-policy, fixed-point P&L, and challenge-risk unit tests. CI runs these tests before the production build.
 
 ## API
 - `GET /api/health`
@@ -36,6 +36,16 @@ Run `npm test` to execute the origin-policy unit tests. CI runs these tests befo
 The replay cursor, symbol and timeframe are stored server-side. The endpoint returns at most one candle per request, checks account ownership and challenge schedule, applies a short step interval, and omits hidden symbol/timeframe metadata from the response. The MarketCandle table must be populated with licensed historical data before this endpoint can serve charts.
 
 This is an initial replay primitive, not a finished anti-cheat system. hidePriceScale is stored but not yet enforced; chart prices may still reveal the underlying instrument. A production deployment also needs stronger request throttling, concurrency/load testing, immutable audit retention, replay session policies, and server-side trade execution/risk validation.
+
+## Challenge risk calculation (simulation only)
+
+`src/lib/risk-math.js` contains a pure fixed-point evaluator. Monetary inputs must be decimal strings with at most two fractional digits; percentage inputs must be decimal strings with at most three fractional digits. It reports daily loss against the supplied daily-baseline equity, total loss against initial balance, floating loss as balance minus equity, profit target progress, and maximum open-position breaches. A limit is reached at equality. A breached loss/position rule takes precedence over a reached profit target.
+
+Important boundaries:
+- The caller must supply a trusted daily-baseline equity captured at the challenge's configured day boundary. No daily baseline is persisted yet, and no challenge timezone/day-boundary policy is configured.
+- The caller must supply server-calculated balance/equity and open-position count. This helper does not read the database or calculate open-trade P&L.
+- Fees, contract multipliers, slippage, financing, and instrument-specific point/tick conventions are not modeled.
+- The helper is not yet wired into trade execution or account status transitions. It is not a production risk-control system and must not be used for real-money trading.
 
 ## Security and remaining work
 - The browser-only prototype in index.html is not connected to this backend.
