@@ -54,3 +54,25 @@ export function centsToMoney(cents) {
   }
   return result;
 }
+
+/**
+ * Final return percentage, rounded half away from zero to four decimal places.
+ * The output fits the ChallengeParticipant DECIMAL(10,4) column or fails closed.
+ */
+export function calculateReturnPct({ initialBalance, finalBalance }) {
+  const initialCents = moneyToCents(initialBalance, "initial balance");
+  const finalCents = moneyToCents(finalBalance, "final balance");
+  if (initialCents <= 0n) throw new RangeError("initial balance must be positive");
+
+  const numerator = (finalCents - initialCents) * 1_000_000n;
+  let scaled = numerator / initialCents;
+  const remainder = numerator < 0n ? -(numerator % initialCents) : numerator % initialCents;
+  if (remainder * 2n >= initialCents) scaled += numerator < 0n ? -1n : 1n;
+
+  const negative = scaled < 0n;
+  const absolute = negative ? -scaled : scaled;
+  const whole = absolute / 10_000n;
+  const fraction = (absolute % 10_000n).toString().padStart(4, "0");
+  if (whole > 999_999n) throw new RangeError("Final return exceeds DECIMAL(10,4)");
+  return (negative && absolute !== 0n ? "-" : "") + whole.toString() + "." + fraction;
+}
