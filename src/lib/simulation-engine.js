@@ -34,7 +34,7 @@ export function calculateAccountSnapshot({ balance, openTrades, markPrice }) {
 }
 
 export function moneyToCents(value, label = "money") {
-  if (typeof value !== "string" || !/^-?(?:0|[1-9]\\d{0,15})(?:\\.\\d{1,2})?$/.test(value)) {
+  if (typeof value !== "string" || !/^-?(?:0|[1-9][0-9]{0,15})(?:[.][0-9]{1,2})?$/.test(value)) {
     throw new TypeError(label + " must be a decimal string with at most two places");
   }
   const negative = value.startsWith("-");
@@ -49,7 +49,7 @@ export function centsToMoney(cents) {
   const absolute = cents < 0n ? -cents : cents;
   const result = (cents < 0n ? "-" : "") +
     (absolute / 100n).toString() + "." + (absolute % 100n).toString().padStart(2, "0");
-  if (!/^-?(?:0|[1-9]\\d{0,15})\\.\\d{2}$/.test(result)) {
+  if (!/^-?(?:0|[1-9][0-9]{0,15})[.][0-9]{2}$/.test(result)) {
     throw new RangeError("Account money exceeds DECIMAL(18,2)");
   }
   return result;
