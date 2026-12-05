@@ -1,7 +1,9 @@
-import { NextResponse } from "next/server";
+import { rejectCrossOriginMutation } from "@/lib/request-security";
+import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-export async function POST(_request:Request,context:{params:Promise<{id:string}>}){
+export async function POST(request:NextRequest,context:{params:Promise<{id:string}>}){
+ const blocked=rejectCrossOriginMutation(request); if(blocked) return blocked;
  const admin=await getCurrentUser();
  if(!admin || admin.role!=="ADMIN") return NextResponse.json({error:"دسترسی مدیر لازم است."},{status:403});
  const {id}=await context.params;
