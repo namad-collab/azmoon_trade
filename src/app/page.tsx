@@ -16,6 +16,7 @@ type Challenge = {
   profitTargetPct: string;
   dailyLossLimitPct: string;
   totalLossLimitPct: string;
+  allowedTimeframes: string[];
 };
 type Account = {
   id: string;
@@ -114,6 +115,7 @@ export default function Home() {
   const [notice, setNotice] = useState("");
 
   const [challenges, setChallenges] = useState<Challenge[]>([]);
+  const [selectedTimeframes, setSelectedTimeframes] = useState<Record<string, string>>({});
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [accountId, setAccountId] = useState("");
   const [account, setAccount] = useState<Account | null>(null);
@@ -251,14 +253,14 @@ export default function Home() {
     }
   }
 
-  async function joinChallenge(challengeId: string) {
+  async function joinChallenge(challengeId: string, timeframe: string) {
     setBusy(true);
     setError("");
     setNotice("");
     try {
       const data = await api<{ account: Account }>("/api/challenges/" + challengeId + "/join", {
         method: "POST",
-        body: "{}",
+        body: JSON.stringify({ timeframe }),
       });
       setAccountId(data.account.id);
       setAccount(data.account);
@@ -453,9 +455,17 @@ export default function Home() {
                         <div>حد زیان روزانه: {String(challenge.dailyLossLimitPct)}٪</div>
                         <div>پایان: {new Date(challenge.endsAt).toLocaleString("fa-IR")}</div>
                       </div>
+                      <label style={{ display: "block", color: "#c4d1e7", fontSize: 12, marginTop: 10 }}>
+                        تایم‌فریم داده
+                        <select value={selectedTimeframes[challenge.id] ?? challenge.allowedTimeframes[0] ?? ""}
+                          onChange={(event) => setSelectedTimeframes((current) => ({ ...current, [challenge.id]: event.target.value }))}
+                          disabled={busy || joined || challenge.allowedTimeframes.length === 0} style={inputStyle}>
+                          {challenge.allowedTimeframes.map((timeframe) => <option key={timeframe} value={timeframe}>{timeframe}</option>)}
+                        </select>
+                      </label>
                       <button
-                        disabled={busy || joined}
-                        onClick={() => joinChallenge(challenge.id)}
+                        disabled={busy || joined || challenge.allowedTimeframes.length === 0}
+                        onClick={() => joinChallenge(challenge.id, selectedTimeframes[challenge.id] ?? challenge.allowedTimeframes[0])}
                         style={{ ...buttonStyle, width: "100%", marginTop: 12, background: joined ? "#293750" : "#2764d8" }}
                       >
                         {joined ? "حساب این آزمون را دارید" : "شرکت در آزمون"}
