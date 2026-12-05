@@ -37,6 +37,14 @@ export function parseReplayCsv(text) {
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/i.test(timeRaw)) {
       fail("Line " + (lineIndex + 1) + ": timestamp must be ISO-8601 with Z or an explicit UTC offset");
     }
+    const calendarDate = timeRaw.slice(0, 10);
+    const parsedCalendarDate = new Date(calendarDate + "T00:00:00.000Z");
+    if (
+      Number.isNaN(parsedCalendarDate.getTime()) ||
+      parsedCalendarDate.toISOString().slice(0, 10) !== calendarDate
+    ) {
+      fail("Line " + (lineIndex + 1) + ": invalid calendar date");
+    }
     const openedAt = new Date(timeRaw);
     const time = openedAt.getTime();
     if (!Number.isFinite(time)) fail("Line " + (lineIndex + 1) + ": invalid timestamp");
