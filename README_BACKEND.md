@@ -31,6 +31,7 @@ Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, ti
 - `GET /api/admin/challenges/pending`
 - `POST /api/admin/challenges/:id/review`
 - `GET /api/accounts` — lists the authenticated user's exam accounts
+- `GET /api/accounts/:id/replay/history` — returns only candles already delivered to the authenticated account
 - `POST /api/accounts/:id/replay/step` — advances exactly one server-held historical candle and recalculates simulation equity/risk
 - `GET /api/accounts/:id/trades` — returns owner-scoped trade history and unrealized P&L at the latest delivered close
 - `POST /api/accounts/:id/trades/open` — opens a simulated LONG/SHORT position at the last candle close already delivered to the participant
