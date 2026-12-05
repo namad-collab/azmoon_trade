@@ -46,9 +46,9 @@ The public registration endpoint intentionally cannot grant ADMIN. Create the fi
 read -r -p "Admin email: " ADMIN_EMAIL
 read -r -p "Admin display name: " ADMIN_DISPLAY_NAME
 read -r -s -p "Admin password (12+ characters): " ADMIN_PASSWORD
-printf '\n'
+printf '\\n'
 export ADMIN_EMAIL ADMIN_DISPLAY_NAME ADMIN_PASSWORD
-docker compose --env-file .env.production -f deploy/compose.production.yml exec \
+docker compose --env-file .env.production -f deploy/compose.production.yml exec \\
   -e ADMIN_EMAIL -e ADMIN_DISPLAY_NAME -e ADMIN_PASSWORD app npm run admin:bootstrap
 unset ADMIN_EMAIL ADMIN_DISPLAY_NAME ADMIN_PASSWORD
 ```
@@ -62,6 +62,13 @@ The command refuses to run if an administrator already exists. Never put admin c
 - Apply application updates only after CI passes; take a database backup before migrations.
 - Monitor disk space, database health, Caddy certificate renewal and application logs.
 - Restrict SSH and the Docker socket to trusted administrators.
+- Remove expired authentication rate-limit records daily to keep the PostgreSQL table bounded. From the repository root, run this command from a trusted maintenance shell (and schedule it with the host's cron/systemd timer):
+
+```bash
+docker compose --env-file .env.production -f deploy/compose.production.yml exec -T app npm run db:cleanup-rate-limits
+```
+
+The cleanup deletes only rows whose `expiresAt` is earlier than the current server time; active rate-limit windows are retained.
 
 ## Release limitations
 
