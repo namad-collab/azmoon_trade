@@ -100,7 +100,7 @@ export async function POST(
       let finalEquity = snapshot.equity;
 
       if (nextStatus !== "ACTIVE" && remainingTrades.length > 0) {
-        let remainingPnl = 0n;
+        let remainingPnl = BigInt(0);
         for (const openTrade of remainingTrades) {
           const pnl = calculateTradePnl({
             side: openTrade.side,
