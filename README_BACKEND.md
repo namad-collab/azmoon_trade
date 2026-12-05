@@ -18,7 +18,7 @@ This branch introduces the first server-side foundation for Azmoon Trade.
 6. Start the app: `npm run dev`.
 
 ## Tests
-Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, and timezone-aware risk-day unit tests. CI runs these tests before the production build.
+Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, timezone-aware risk-day, and daily-baseline input-validation unit tests. CI runs these tests before the production build.
 
 ## API
 - `GET /api/health`
@@ -42,7 +42,7 @@ This is an initial replay primitive, not a finished anti-cheat system. hidePrice
 `src/lib/risk-math.js` contains a pure fixed-point evaluator. Monetary inputs must be decimal strings with at most two fractional digits; percentage inputs must be decimal strings with at most three fractional digits. It reports daily loss against the supplied daily-baseline equity, total loss against initial balance, floating loss as balance minus equity, profit target progress, and maximum open-position breaches. A limit is reached at equality. A breached loss/position rule takes precedence over a reached profit target.
 
 Important boundaries:
-- The caller must supply a trusted daily-baseline equity captured at the challenge's configured day boundary. `src/lib/risk-day.js` resolves a calendar-day key using an explicit IANA timezone and handles daylight-saving changes, but the Challenge schema does not yet store a timezone and daily baselines can be persisted through `src/lib/risk-baseline.ts`, but no scheduler or historical equity snapshot pipeline invokes it yet. The timezone is stored on the Challenge as `riskTimeZone`, validated when the challenge is created, and defaults to UTC. The immutable daily baseline persistence helper writes the first trusted snapshot for an account/day and records an audit event. It must be called only with an equity snapshot captured at the actual configured day boundary; the current replay flow does not yet have historical equity snapshots or a scheduler, so it deliberately does not fabricate a baseline from the first request of the day.
+- The caller must supply a trusted daily-baseline equity captured at the challenge's configured day boundary. `src/lib/risk-day.js` resolves a calendar-day key using the Challenge's explicit IANA timezone and handles daylight-saving changes. The timezone is stored on the Challenge as `riskTimeZone`, validated when the challenge is created, and defaults to UTC. The immutable daily baseline persistence helper validates its input, writes the first trusted snapshot for an account/day, and records an audit event. It must be called only with an equity snapshot captured at the actual configured day boundary; the current replay flow does not yet have historical equity snapshots or a scheduler, so it deliberately does not fabricate a baseline from the first request of the day.
 - The caller must supply server-calculated balance/equity and open-position count. This helper does not read the database or calculate open-trade P&L.
 - Fees, contract multipliers, slippage, financing, and instrument-specific point/tick conventions are not modeled.
 - The helper is not yet wired into trade execution or account status transitions. It is not a production risk-control system and must not be used for real-money trading.
