@@ -114,7 +114,7 @@ export default function Home() {
   const [trades, setTrades] = useState<Trade[]>([]);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [risk, setRisk] = useState<Risk | null>(null);
-  const [display, setDisplay] = useState<{ symbol: string | null; timeframe: string | null } | null>(null);
+  const [display, setDisplay] = useState<{ symbol: string | null; timeframe: string | null; priceScaleHidden?: boolean } | null>(null);
   const [side, setSide] = useState<"LONG" | "SHORT">("LONG");
   const [quantity, setQuantity] = useState("1");
 
@@ -182,7 +182,7 @@ export default function Home() {
     setDisplay(null);
     Promise.all([
       api<{ account: Account; trades: Trade[] }>(`/api/accounts/${accountId}/trades`),
-      api<{ candles: Candle[]; display: { symbol: string | null; timeframe: string | null } }>(`/api/accounts/${accountId}/replay/history`),
+      api<{ candles: Candle[]; display: { symbol: string | null; timeframe: string | null; priceScaleHidden?: boolean } }>(`/api/accounts/${accountId}/replay/history`),
     ]).then(([tradeData, historyData]) => {
       if (!active) return;
       setAccount(tradeData.account);
@@ -252,7 +252,7 @@ export default function Home() {
         candle: Candle;
         account: Account;
         risk: Risk;
-        display: { symbol: string | null; timeframe: string | null };
+        display: { symbol: string | null; timeframe: string | null; priceScaleHidden?: boolean };
       }>(`/api/accounts/${accountId}/replay/step`, { method: "POST", body: "{}" });
       setCandles((current) => [...current, data.candle].slice(-40));
       setAccount(data.account);
@@ -478,7 +478,7 @@ export default function Home() {
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
                   <button onClick={advanceReplay} disabled={busy || account?.status !== "ACTIVE"} style={buttonStyle}>دریافت کندل بعدی</button>
                   <button onClick={finalizeAccount} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#72512a" }}>نهایی‌سازی آزمون</button>
-                  {display && <span style={{ color: "#91a1bb", alignSelf: "center", fontSize: 13 }}>{display.symbol ?? "نماد مخفی"} / {display.timeframe ?? "تایم‌فریم مخفی"}</span>}
+                  {display && <span style={{ color: "#91a1bb", alignSelf: "center", fontSize: 13 }}>{display.symbol ?? "نماد مخفی"} / {display.timeframe ?? "تایم‌فریم مخفی"}{display.priceScaleHidden ? " / شاخص نسبی قیمت (مبنا ۱۰۰)" : ""}</span>}
                 </div>
 
                 {risk && (
