@@ -23,7 +23,22 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   }
 
   try {
-    const challenge = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
+      if (parsed.data.decision === "approve") {
+        const dataset = await tx.challengeReplayCandle.aggregate({
+          where: { challengeId: id },
+          _count: { _all: true },
+          _min: { sequence: true },
+          _max: { sequence: true },
+        });
+        const count = dataset._count._all;
+        const minSequence = dataset._min.sequence;
+        const maxSequence = dataset._max.sequence;
+        if (count === 0 || minSequence !== 0 || maxSequence === null || count !== maxSequence + 1) {
+          return { challenge: null, reason: "DATASET_NOT_READY" as const };
+        }
+      }
+
       // Conditional update is the state-transition guard: only one reviewer can
       // move a challenge out of PENDING_REVIEW and emit its matching audit event.
       const updated = await tx.challenge.updateMany({
@@ -33,7 +48,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           reviewedById: user.id,
         },
       });
-      if (updated.count !== 1) return null;
+      if (updated.count !== 1) return { challenge: null, reason: "NOT_PENDING" as const };
 
       await tx.auditLog.create({
         data: {
@@ -43,13 +58,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           entityId: id,
         },
       });
-      return tx.challenge.findUnique({ where: { id } });
+      return { challenge: await tx.challenge.findUnique({ where: { id } }), reason: null };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
-    if (!challenge) {
+    if (result.reason === "DATASET_NOT_READY") {
+      return NextResponse.json({ error: "انتشار آزمون ممکن نیست؛ دادهٔ تاریخی کامل و پیوسته بارگذاری نشده است." }, { status: 409 });
+    }
+    if (!result.challenge) {
       return NextResponse.json({ error: "آزمون در صف بررسی وجود ندارد یا قبلاً بررسی شده است." }, { status: 409 });
     }
-    return NextResponse.json({ challenge });
+    return NextResponse.json({ challenge: result.challenge });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
       return NextResponse.json({ error: "درخواست هم‌زمانی رخ داد؛ دوباره تلاش کنید." }, { status: 409 });
