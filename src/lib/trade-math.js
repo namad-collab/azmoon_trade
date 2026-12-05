@@ -4,8 +4,6 @@
  * Inputs must be decimal strings: JavaScript floating-point values are rejected.
  */
 
-const PRICE_SCALE = 10n ** 10n;
-const QUANTITY_SCALE = 10n ** 6n;
 const PNL_CENT_DIVISOR = 10n ** 14n;
 
 function parseFixed(value, scaleDigits, label) {
