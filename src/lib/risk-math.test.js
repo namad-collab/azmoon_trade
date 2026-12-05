@@ -134,3 +134,16 @@ test("rejects negative monetary values and invalid percentage precision", () => 
   assert.throws(() => evaluateChallengeRisk({ ...base, dailyLossLimitPct: "5.0001" }), /at most 3 decimal places/);
   assert.throws(() => evaluateChallengeRisk({ ...base, profitTargetPct: "0.000" }), /greater than zero/);
 });
+
+test("handles negative balance and equity after simulated losses", () => {
+  const result = evaluateChallengeRisk({
+    ...base,
+    balance: "-5.00",
+    equity: "-10.00",
+  });
+  assert.equal(result.status, "FAILED");
+  assert.ok(result.breachedRules.includes("DAILY_LOSS_LIMIT"));
+  assert.ok(result.breachedRules.includes("TOTAL_LOSS_LIMIT"));
+  assert.equal(result.metrics.dailyLoss, "10010.00");
+  assert.equal(result.metrics.floatingLoss, "5.00");
+});
