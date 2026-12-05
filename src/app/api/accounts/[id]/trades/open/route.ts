@@ -75,7 +75,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
       const snapshot = calculateAccountSnapshot({
         balance: account.balance.toString(),
-        openTrades,
+        openTrades: openTrades.map((trade) => ({ ...trade, entryPrice: trade.entryPrice.toString(), quantity: trade.quantity.toString() })),
         markPrice: mark.close.toString(),
       });
 
