@@ -11,7 +11,7 @@ function parseScaled(value, scaleDigits, label) {
     throw new TypeError(`${label} must be provided as a decimal string`);
   }
   const normalized = value.trim();
-  const match = /^(\\d+)(?:\\.(\\d+))?$/.exec(normalized);
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(normalized);
   if (!match) {
     throw new TypeError(`${label} must be a non-negative decimal string`);
   }
