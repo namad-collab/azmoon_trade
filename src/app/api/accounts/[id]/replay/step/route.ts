@@ -78,7 +78,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         }
         boundaryEquity = calculateAccountSnapshot({
           balance: account.balance.toString(),
-          openTrades,
+          openTrades: openTrades.map((trade) => ({ ...trade, entryPrice: trade.entryPrice.toString(), quantity: trade.quantity.toString() })),
           markPrice: previousCandle.close.toString(),
         }).equity;
       }
