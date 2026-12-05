@@ -3,10 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { z } from "zod";
+import { validateReplayRows } from "@/lib/replay-validation.js";
 
 class ChallengeUnavailableError extends Error {}
 class ParticipantAlreadyJoinedError extends Error {}
 class ReplayDatasetUnavailableError extends Error {}
+const joinSchema = z.object({ timeframe: z.enum(["M1","M5","M15","M30","H1","H4","D1"]) });
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const blocked = rejectCrossOriginMutation(request);
@@ -18,6 +21,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   }
 
   const { id } = await context.params;
+  const parsed = joinSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "تایم‌فریم انتخاب‌شده معتبر نیست." }, { status: 400 });
+  const requestedTimeframe = parsed.data.timeframe;
 
   try {
     const result = await prisma.$transaction(async (tx) => {
@@ -34,24 +40,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         throw new ChallengeUnavailableError();
       }
 
-      const replayDataset = await tx.challengeReplayCandle.aggregate({
-        where: { challengeId: id },
-        _count: { _all: true },
-        _min: { sequence: true },
-        _max: { sequence: true },
+      if (!challenge.allowedTimeframes.includes(requestedTimeframe)) throw new ReplayDatasetUnavailableError();
+      const replayRows = await tx.challengeReplayCandle.findMany({
+        where: { challengeId: id, timeframe: requestedTimeframe },
+        orderBy: { sequence: "asc" },
+        select: { sequence: true, openedAt: true },
       });
-      const replayCount = replayDataset._count._all;
-      const firstSequence = replayDataset._min.sequence;
-      const lastSequence = replayDataset._max.sequence;
-      // Unique integer sequences plus min=0 and count=max+1 prove there are no gaps.
-      if (
-        replayCount === 0 ||
-        firstSequence !== 0 ||
-        lastSequence === null ||
-        replayCount !== lastSequence + 1
-      ) {
-        throw new ReplayDatasetUnavailableError();
-      }
+      try { validateReplayRows(replayRows, requestedTimeframe); }
+      catch { throw new ReplayDatasetUnavailableError(); }
 
       const existing = await tx.challengeParticipant.findUnique({
         where: { challengeId_userId: { challengeId: id, userId: user.id } },
@@ -69,7 +65,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           balance: challenge.startingBalance,
           equity: challenge.startingBalance,
           replaySymbol: challenge.symbol,
-          replayTimeframe: challenge.allowedTimeframes[0],
+          replayTimeframe: requestedTimeframe,
           replayCursor: 0,
         },
       });
