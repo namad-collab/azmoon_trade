@@ -33,9 +33,9 @@ Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, ti
 - `POST /api/accounts/:id/replay/step` — advances exactly one server-held historical candle for the authenticated exam account
 
 ## Replay safety
-The replay cursor, symbol and timeframe are stored server-side. The endpoint returns at most one candle per request, checks account ownership and challenge schedule, applies a short step interval, and omits hidden symbol/timeframe metadata from the response. The MarketCandle table must be populated with licensed historical data before this endpoint can serve charts.
+The replay cursor, symbol and timeframe are stored server-side. Replay reads at most one candle per request from `ChallengeReplayCandle`, keyed by `(challengeId, sequence)`, rather than querying the shared market-candle series with an offset. Exam enrollment is blocked until sequence zero exists for that challenge. Candle rows are challenge-scoped, ordered, and protected by database constraints for nonnegative sequence and internally consistent OHLC values. The rows must be populated from licensed historical data by a trusted import process before participants can enroll.
 
-This is an initial replay primitive, not a finished anti-cheat system. hidePriceScale is stored but not yet enforced; chart prices may still reveal the underlying instrument. A production deployment also needs stronger request throttling, concurrency/load testing, immutable audit retention, replay session policies, and server-side trade execution/risk validation.
+This is an initial replay primitive, not a finished anti-cheat system. The repository does not yet include a trusted import/verification pipeline for `ChallengeReplayCandle`; until one exists and loads a contiguous sequence starting at zero, exam enrollment remains unavailable. `hidePriceScale` is stored but not yet enforced; chart prices may still reveal the underlying instrument. A production deployment also needs stronger request throttling, concurrency/load testing, immutable audit retention, replay session policies, and server-side trade execution/risk validation.
 
 ## Challenge risk calculation (simulation only)
 
