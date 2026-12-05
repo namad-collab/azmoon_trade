@@ -56,6 +56,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       });
       if (!candle) return { error: "به انتهای داده‌های این آزمون رسیده‌اید.", status: 404 as const };
 
+      let referencePrice: string | null = null;
+      if (challenge.hidePriceScale) {
+        const reference = await tx.challengeReplayCandle.findUnique({
+          where: { challengeId_sequence: { challengeId: challenge.id, sequence: 0 } },
+          select: { close: true },
+        });
+        referencePrice = reference?.close.toString() ?? null;
+        if (!referencePrice) return { error: "مبنای نمایش نمودار در دسترس نیست.", status: 409 as const };
+      }
+
       const openTrades = await tx.trade.findMany({
         where: { accountId: account.id, status: "OPEN" },
         select: { id: true, side: true, entryPrice: true, quantity: true },
@@ -198,15 +208,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         close: candle.close.toString(),
         volume: candle.volume?.toString() ?? null,
       };
-      let displayCandle = rawCandle;
-      if (challenge.hidePriceScale) {
-        const reference = await tx.challengeReplayCandle.findUnique({
-          where: { challengeId_sequence: { challengeId: challenge.id, sequence: 0 } },
-          select: { close: true },
-        });
-        if (!reference) return { error: "مبنای نمایش نمودار در دسترس نیست.", status: 409 as const };
-        displayCandle = normalizeCandleForHiddenScale(rawCandle, reference.close.toString());
-      }
+      const displayCandle = challenge.hidePriceScale
+        ? normalizeCandleForHiddenScale(rawCandle, referencePrice!)
+        : rawCandle;
 
       return {
         candle: displayCandle,
