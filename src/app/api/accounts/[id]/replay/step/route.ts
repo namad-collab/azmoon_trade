@@ -7,6 +7,8 @@ import { getRiskDayKey } from "@/lib/risk-day.js";
 import { persistDailyRiskBaseline } from "@/lib/risk-baseline";
 import { calculateAccountSnapshot } from "@/lib/simulation-engine.js";
 import { evaluateChallengeRisk } from "@/lib/risk-math.js";
+import { calculateTradePnl } from "@/lib/trade-math.js";
+import { centsToMoney, moneyToCents } from "@/lib/simulation-engine.js";
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const blocked = rejectCrossOriginMutation(request);
@@ -108,11 +110,48 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       });
 
       const nextStatus = risk.status === "PASSED" ? "PASSED" : risk.status === "FAILED" ? "FAILED" : "ACTIVE";
+      let finalBalance = snapshot.balance;
+      let finalEquity = snapshot.equity;
+
+      // A terminal result liquidates every open simulated position at this
+      // already-delivered candle close, so no position remains stranded.
+      if (nextStatus !== "ACTIVE" && openTrades.length > 0) {
+        let realizedTotal = 0n;
+        for (const trade of openTrades) {
+          const realizedPnl = calculateTradePnl({
+            side: trade.side,
+            entryPrice: trade.entryPrice.toString(),
+            markPrice: candle.close.toString(),
+            quantity: trade.quantity.toString(),
+          });
+          realizedTotal += moneyToCents(realizedPnl);
+          await tx.trade.update({
+            where: { id: trade.id },
+            data: {
+              status: "CLOSED",
+              exitPrice: candle.close,
+              realizedPnl,
+              closedAt: now,
+            },
+          });
+          await tx.tradeEvent.create({
+            data: {
+              tradeId: trade.id,
+              actorUserId: user.id,
+              eventType: "AUTO_CLOSED_ON_TERMINAL",
+              payload: { exitPrice: candle.close.toString(), realizedPnl, reason: nextStatus },
+            },
+          });
+        }
+        finalBalance = centsToMoney(moneyToCents(account.balance.toString()) + realizedTotal);
+        finalEquity = finalBalance;
+      }
+
       await tx.account.update({
         where: { id: account.id },
         data: {
-          balance: snapshot.balance,
-          equity: snapshot.equity,
+          balance: finalBalance,
+          equity: finalEquity,
           replayCursor: { increment: 1 },
           lastReplayStepAt: now,
           status: nextStatus,
@@ -134,6 +173,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
               cursor: account.replayCursor,
               breachedRules: risk.breachedRules,
               metrics: risk.metrics,
+              finalBalance,
             },
           },
         });
@@ -163,7 +203,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           symbol: challenge.hideSymbol ? null : challenge.symbol,
           timeframe: challenge.hideTimeframe ? null : account.replayTimeframe,
         },
-        account: { balance: snapshot.balance, equity: snapshot.equity, status: nextStatus },
+        account: { balance: finalBalance, equity: finalEquity, status: nextStatus },
         risk,
       };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
