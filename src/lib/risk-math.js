@@ -30,8 +30,15 @@ function parsePositiveMoney(value, label) {
   return parsed;
 }
 
-function parseNonNegativeMoney(value, label) {
-  return parseScaled(value, 2, label);
+function parseSignedMoney(value, label) {
+  if (typeof value !== "string") {
+    throw new TypeError(`${label} must be provided as a decimal string`);
+  }
+  const normalized = value.trim();
+  const negative = normalized.startsWith("-");
+  const absolute = negative ? normalized.slice(1) : normalized;
+  const parsed = parseScaled(absolute, 2, label);
+  return negative ? -parsed : parsed;
 }
 
 function parsePositivePercent(value, label) {
@@ -75,8 +82,8 @@ export function evaluateChallengeRisk({
 }) {
   const initial = parsePositiveMoney(initialBalance, "initialBalance");
   const dailyBaseline = parsePositiveMoney(dailyBaselineEquity, "dailyBaselineEquity");
-  const currentBalance = parseNonNegativeMoney(balance, "balance");
-  const currentEquity = parseNonNegativeMoney(equity, "equity");
+  const currentBalance = parseSignedMoney(balance, "balance");
+  const currentEquity = parseSignedMoney(equity, "equity");
   const profitTarget = parsePositivePercent(profitTargetPct, "profitTargetPct");
   const dailyLimit = parsePositivePercent(dailyLossLimitPct, "dailyLossLimitPct");
   const totalLimit = parsePositivePercent(totalLossLimitPct, "totalLossLimitPct");
