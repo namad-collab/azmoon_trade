@@ -169,6 +169,16 @@ try {
   assert.equal(observedCounts.filter((count) => count <= 5).length, 5,
     "a limit of five must allow exactly five concurrent requests");
 
+  await prisma.rateLimitBucket.update({
+    where: { key: rateKey },
+    data: {
+      windowStartedAt: new Date(rateNow.getTime() - rateWindowMs - 1),
+      count: 99,
+    },
+  });
+  const resetHit = await consumeBucket();
+  assert.equal(Number(resetHit[0].count), 1, "an expired rate-limit window must reset atomically");
+
   process.stdout.write("Database integration checks passed: concurrent enrollment, unique daily baseline, replay sequence contiguity and atomic concurrent rate limiting.\\n");
 } finally {
   try {
