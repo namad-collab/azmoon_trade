@@ -18,7 +18,7 @@ This branch introduces the first server-side foundation for Azmoon Trade.
 6. Start the app: `npm run dev`.
 
 ## Tests
-Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, timezone-aware risk-day, daily-baseline input-validation, replay CSV validation, simulation snapshot, final-return percentage precision, and hidden price-scale normalization unit tests. Run `npm run test:integration` against a migrated PostgreSQL database to verify concurrent enrollment uniqueness, daily-baseline uniqueness, and replay-sequence contiguity checks. CI runs both unit and database integration tests before the production build.
+Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, timezone-aware risk-day, daily-baseline input-validation, replay CSV validation, simulation snapshot, final-return percentage precision, leaderboard tie/ranking, and hidden price-scale normalization unit tests. Run `npm run test:integration` against a migrated PostgreSQL database to verify concurrent enrollment uniqueness, daily-baseline uniqueness, and replay-sequence contiguity checks. CI runs both unit and database integration tests before the production build.
 
 ## API
 - `GET /api/health`
@@ -26,6 +26,7 @@ Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, ti
 - `POST /api/organizer/request`
 - `GET /api/challenges`, `POST /api/challenges`
 - `POST /api/challenges/:id/join`
+- `GET /api/challenges/:id/leaderboard` — returns the top 100 participants with pseudonymous labels, live/final return percentages and competition ranking (ties share rank)
 - `GET /api/admin/organizers/pending`
 - `POST /api/admin/users/:id/approve-organizer`
 - `GET /api/admin/challenges/pending`
