@@ -7,6 +7,23 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: azmoon_trade
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d azmoon_trade"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/azmoon_trade
+      JWT_SECRET: ci-only-secret-value-that-is-long-enough-123456
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,16 +32,13 @@ jobs:
       - run: npm install
       - name: Validate Prisma schema
         run: npx prisma validate
-        env:
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/azmoon_trade
       - name: Generate Prisma client
         run: npx prisma generate
-        env:
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/azmoon_trade
+      - name: Apply schema to clean PostgreSQL
+        run: npx prisma db push --skip-generate
+      - name: Verify required database tables
+        run: npm run db:verify
       - name: Run unit tests
         run: npm test
       - name: Build application
         run: npm run build
-        env:
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/azmoon_trade
-          JWT_SECRET: ci-only-secret-value-that-is-long-enough-123456
