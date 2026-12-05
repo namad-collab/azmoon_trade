@@ -13,7 +13,8 @@
     "test": "node --test",
     "test:integration": "node scripts/integration-tests.mjs",
     "replay:import": "node scripts/import-challenge-replay.mjs",
-    "db:verify": "node scripts/verify-db-schema.mjs"
+    "db:verify": "node scripts/verify-db-schema.mjs",
+    "admin:bootstrap": "node scripts/bootstrap-admin.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
