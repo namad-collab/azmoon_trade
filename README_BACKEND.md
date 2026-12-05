@@ -47,7 +47,7 @@ time,open,high,low,close,volume
 2026-01-05T00:01:00Z,1.10050,1.10200,1.10000,1.10150,10
 ```
 
-Timestamps must be ISO-8601 with `Z` or an explicit UTC offset and strictly increase in file order. Price fields must be positive decimal values fitting DECIMAL(20,10); volume may be empty and otherwise must fit DECIMAL(24,8). Sequence numbers are generated from zero in file order. Weekend/session gaps are permitted; strict chronological ordering is required.
+Timestamps must be ISO-8601 with `Z` or an explicit UTC offset and strictly increase in file order, and future-dated candles are rejected. Price fields must be positive decimal values fitting DECIMAL(20,10); volume may be empty and otherwise must fit DECIMAL(24,8). Sequence numbers are generated from zero in file order. Weekend/session gaps are permitted; strict chronological ordering is required.
 
 Run after database migrations and Prisma Client generation, from a trusted machine with `DATABASE_URL` configured:
 
