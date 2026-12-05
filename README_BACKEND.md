@@ -18,7 +18,7 @@ This branch introduces the first server-side foundation for Azmoon Trade.
 6. Start the app: `npm run dev`.
 
 ## Tests
-Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, timezone-aware risk-day, daily-baseline input-validation, replay CSV validation, simulation snapshot, and hidden price-scale normalization unit tests. CI runs these tests before the production build.
+Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, timezone-aware risk-day, daily-baseline input-validation, replay CSV validation, simulation snapshot, and hidden price-scale normalization unit tests. Run `npm run test:integration` against a migrated PostgreSQL database to verify concurrent enrollment uniqueness, daily-baseline uniqueness, and replay-sequence contiguity checks. CI runs both unit and database integration tests before the production build.
 
 ## API
 - `GET /api/health`
@@ -91,6 +91,8 @@ Important boundaries:
 - Replay step reads challenge-scoped candles by exact sequence and distinguishes serialization conflicts (409) from unexpected server failures (500). Challenge creation always enters `PENDING_REVIEW`; admin approval is blocked until the replay dataset is contiguous from sequence zero. When `hidePriceScale` is enabled, replay/history/step and trade display APIs return normalized relative prices rather than absolute OHLC/entry/exit levels. Server-side calculations continue to use the original stored prices. Relative movement and P&L can still reveal characteristics of the underlying instrument, so this is price-level concealment rather than full anonymization.
 - Public registration always creates a regular USER; never grant ADMIN through public input.
 - Same-origin checks are applied to browser mutation routes using the canonical `APP_URL`; requests without an `Origin` header are rejected. Keep this value aligned with the public application origin.
-- Add distributed rate limiting, email verification, password reset, integration/security tests and monitoring before public launch.
+- Pending organizer-review results are capped at 100 records. Organizer-role requests use a conditional state transition in a serializable transaction, preventing repeated/concurrent requests from emitting duplicate audit events. Registration also handles the database unique-email race as HTTP 409.
+- PostgreSQL integration checks exercise concurrent enrollment (one winner), account/day baseline uniqueness, and both contiguous and gapped replay sequences. These checks run in CI against the migrated PostgreSQL service.
+- Distributed rate limiting, email verification, password reset, broader endpoint-level security tests and monitoring remain required before public launch. Do not trust arbitrary forwarded-IP headers for throttling unless the deployment proxy is explicitly configured and trusted.
 - Never send future market candles or hidden exam metadata to a participant browser. Server must own replay cursor, fills, risk checks and leaderboard calculations.
 - Use HTTPS and a strong unique JWT secret in production.
