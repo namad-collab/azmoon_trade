@@ -33,7 +33,7 @@ test("fails at the daily loss threshold, including equality", () => {
 test("uses initial balance as the total-loss baseline", () => {
   const result = evaluateChallengeRisk({
     ...base,
-    dailyBaselineEquity: "11000.00",
+    dailyBaselineEquity: "9400.00",
     equity: "9000.00",
     balance: "9000.00",
   });
