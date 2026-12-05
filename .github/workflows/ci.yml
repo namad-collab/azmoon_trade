@@ -1,4 +1,8 @@
 name: CI
+
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -34,7 +38,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install
+      - run: npm ci
       - name: Validate Prisma schema
         run: npx prisma validate
       - name: Generate Prisma client
