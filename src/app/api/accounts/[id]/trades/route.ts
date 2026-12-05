@@ -1,0 +1,69 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { calculateTradePnl } from "@/lib/trade-math.js";
+
+export async function GET(_request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "ابتدا وارد حساب شوید." }, { status: 401 });
+
+  const { id: accountId } = await context.params;
+  const account = await prisma.account.findFirst({
+    where: { id: accountId, userId: user.id, mode: "EXAM" },
+    include: { challenge: true },
+  });
+  if (!account?.challenge) {
+    return NextResponse.json({ error: "حساب آزمون یافت نشد." }, { status: 404 });
+  }
+
+  const trades = await prisma.trade.findMany({
+    where: { accountId },
+    orderBy: { openedAt: "desc" },
+    take: 200,
+  });
+
+  let markPrice: string | null = null;
+  if (account.replayCursor > 0) {
+    const mark = await prisma.challengeReplayCandle.findUnique({
+      where: {
+        challengeId_sequence: {
+          challengeId: account.challenge.id,
+          sequence: account.replayCursor - 1,
+        },
+      },
+      select: { close: true },
+    });
+    markPrice = mark?.close.toString() ?? null;
+  }
+
+  return NextResponse.json({
+    account: {
+      id: account.id,
+      status: account.status,
+      balance: account.balance.toString(),
+      equity: account.equity.toString(),
+      replayCursor: account.replayCursor,
+    },
+    trades: trades.map((trade) => ({
+      id: trade.id,
+      side: trade.side,
+      quantity: trade.quantity.toString(),
+      entryPrice: trade.entryPrice.toString(),
+      exitPrice: trade.exitPrice?.toString() ?? null,
+      status: trade.status,
+      realizedPnl: trade.realizedPnl?.toString() ?? null,
+      unrealizedPnl: trade.status === "OPEN" && markPrice !== null
+        ? calculateTradePnl({
+            side: trade.side,
+            entryPrice: trade.entryPrice.toString(),
+            markPrice,
+            quantity: trade.quantity.toString(),
+          })
+        : null,
+      symbol: account.challenge.hideSymbol ? null : trade.symbol,
+      timeframe: account.challenge.hideTimeframe ? null : trade.timeframe,
+      openedAt: trade.openedAt.toISOString(),
+      closedAt: trade.closedAt?.toISOString() ?? null,
+    })),
+  });
+}
