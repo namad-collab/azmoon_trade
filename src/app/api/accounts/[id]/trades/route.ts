@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { calculateTradePnl } from "@/lib/trade-math.js";
+import { normalizePriceForHiddenScale } from "@/lib/price-display.js";
 
 export async function GET(_request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
@@ -38,6 +39,16 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
     markPrice = mark?.close.toString() ?? null;
   }
 
+  let referencePrice: string | null = null;
+  if (challenge.hidePriceScale && account.replayCursor > 0) {
+    const reference = await prisma.challengeReplayCandle.findUnique({
+      where: { challengeId_sequence: { challengeId: challenge.id, sequence: 0 } },
+      select: { close: true },
+    });
+    referencePrice = reference?.close.toString() ?? null;
+    if (!referencePrice) return NextResponse.json({ error: "مبنای نمایش قیمت در دسترس نیست." }, { status: 409 });
+  }
+
   return NextResponse.json({
     account: {
       id: account.id,
@@ -50,8 +61,8 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
       id: trade.id,
       side: trade.side,
       quantity: trade.quantity.toString(),
-      entryPrice: trade.entryPrice.toString(),
-      exitPrice: trade.exitPrice?.toString() ?? null,
+      entryPrice: challenge.hidePriceScale && referencePrice ? normalizePriceForHiddenScale(trade.entryPrice.toString(), referencePrice) : trade.entryPrice.toString(),
+      exitPrice: trade.exitPrice === null ? null : challenge.hidePriceScale && referencePrice ? normalizePriceForHiddenScale(trade.exitPrice.toString(), referencePrice) : trade.exitPrice.toString(),
       status: trade.status,
       realizedPnl: trade.realizedPnl?.toString() ?? null,
       unrealizedPnl: trade.status === "OPEN" && markPrice !== null
