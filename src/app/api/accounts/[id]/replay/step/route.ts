@@ -116,7 +116,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       // A terminal result liquidates every open simulated position at this
       // already-delivered candle close, so no position remains stranded.
       if (nextStatus !== "ACTIVE" && openTrades.length > 0) {
-        let realizedTotal = 0n;
+        let realizedTotal = BigInt(0);
         for (const trade of openTrades) {
           const realizedPnl = calculateTradePnl({
             side: trade.side,
