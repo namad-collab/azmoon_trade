@@ -21,13 +21,9 @@ export async function POST(request:NextRequest,context:{params:Promise<{id:strin
    if(!["PUBLISHED","RUNNING"].includes(challenge.status) || challenge.startsAt>now || challenge.endsAt<=now) return {error:"این آزمون در حال حاضر فعال نیست.",status:409 as const};
    if(!account.replaySymbol || !account.replayTimeframe) return {error:"تنظیمات بازپخش حساب ناقص است.",status:409 as const};
    if(account.lastReplayStepAt && now.getTime()-account.lastReplayStepAt.getTime()<350) return {error:"برای دریافت کندل بعدی کمی صبر کنید.",status:429 as const};
-   const rows=await tx.marketCandle.findMany({
-    where:{symbol:account.replaySymbol,timeframe:account.replayTimeframe},
-    orderBy:{openedAt:"asc"},
-    skip:account.replayCursor,
-    take:1
+   const candle=await tx.challengeReplayCandle.findUnique({
+    where:{challengeId_sequence:{challengeId:challenge.id,sequence:account.replayCursor}}
    });
-   const candle=rows[0];
    if(!candle) return {error:"به انتهای داده‌های این آزمون رسیده‌اید.",status:404 as const};
    const advanced=await tx.account.updateMany({
     where:{id:account.id,userId:user.id,replayCursor:account.replayCursor},
