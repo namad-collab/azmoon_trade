@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isSupportedReplayTimeframe } from "@/lib/replay-validation.js";
 import { getRiskDayKey } from "@/lib/risk-day.js";
 import { calculateAccountSnapshot, calculateReturnPct, centsToMoney, moneyToCents } from "@/lib/simulation-engine.js";
 import { evaluateChallengeRisk } from "@/lib/risk-math.js";
@@ -30,16 +31,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (!["PUBLISHED", "RUNNING", "FINISHED"].includes(challenge.status)) {
         return { error: "وضعیت آزمون اجازهٔ نهایی‌سازی حساب را نمی‌دهد.", status: 409 as const };
       }
+      if (!account.replayTimeframe || !isSupportedReplayTimeframe(account.replayTimeframe) || !challenge.allowedTimeframes.includes(account.replayTimeframe)) {
+        return { error: "تایم‌فریم بازپخش حساب معتبر نیست.", status: 409 as const };
+      }
       if (account.replayCursor < 1) {
         return { error: "برای این حساب هنوز کندلی مشاهده نشده است.", status: 409 as const };
       }
 
       const nextCandle = await tx.challengeReplayCandle.findUnique({
         where: {
-          challengeId_sequence: {
-            challengeId: challenge.id,
-            sequence: account.replayCursor,
-          },
+          challengeId_timeframe_sequence: { challengeId: challenge.id, timeframe: account.replayTimeframe!, sequence: account.replayCursor },
         },
         select: { sequence: true },
       });
@@ -50,10 +51,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
       const lastCandle = await tx.challengeReplayCandle.findUnique({
         where: {
-          challengeId_sequence: {
-            challengeId: challenge.id,
-            sequence: account.replayCursor - 1,
-          },
+          challengeId_timeframe_sequence: { challengeId: challenge.id, timeframe: account.replayTimeframe!, sequence: account.replayCursor - 1 },
         },
         select: { close: true, openedAt: true },
       });
