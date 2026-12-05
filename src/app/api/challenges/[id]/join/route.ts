@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 class ChallengeUnavailableError extends Error {}
+class ParticipantAlreadyJoinedError extends Error {}
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const blocked = rejectCrossOriginMutation(request);
@@ -36,11 +37,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         where: { challengeId_userId: { challengeId: id, userId: user.id } },
       });
       if (existing) {
-        throw new Prisma.PrismaClientKnownRequestError("Participant already joined", {
-          code: "P2002",
-          clientVersion: Prisma.prismaVersion.client,
-          meta: { target: ["challengeId", "userId"] },
-        });
+        throw new ParticipantAlreadyJoinedError();
       }
 
       const account = await tx.account.create({
@@ -79,6 +76,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   } catch (error) {
     if (error instanceof ChallengeUnavailableError) {
       return NextResponse.json({ error: "این آزمون در حال حاضر قابل ثبت‌نام نیست." }, { status: 404 });
+    }
+    if (error instanceof ParticipantAlreadyJoinedError) {
+      return NextResponse.json({ error: "قبلاً در این آزمون ثبت‌نام کرده‌اید." }, { status: 409 });
     }
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
