@@ -116,3 +116,21 @@ test("rejects excessive decimal precision and zero baselines", () => {
   assert.throws(() => evaluateChallengeRisk({ ...base, equity: "10000.001" }), /at most 2 decimal places/);
   assert.throws(() => evaluateChallengeRisk({ ...base, initialBalance: "0" }), /greater than zero/);
 });
+
+test("does not report losses when equity exceeds balance or daily baseline", () => {
+  const result = evaluateChallengeRisk({
+    ...base,
+    dailyBaselineEquity: "9500.00",
+    balance: "9800.00",
+    equity: "10000.00",
+  });
+  assert.equal(result.metrics.dailyLoss, "0.00");
+  assert.equal(result.metrics.floatingLoss, "0.00");
+  assert.equal(result.status, "ACTIVE");
+});
+
+test("rejects negative monetary values and invalid percentage precision", () => {
+  assert.throws(() => evaluateChallengeRisk({ ...base, equity: "-1.00" }), /non-negative decimal string/);
+  assert.throws(() => evaluateChallengeRisk({ ...base, dailyLossLimitPct: "5.0001" }), /at most 3 decimal places/);
+  assert.throws(() => evaluateChallengeRisk({ ...base, profitTargetPct: "0.000" }), /greater than zero/);
+});
