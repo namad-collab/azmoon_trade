@@ -11,6 +11,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "test": "node --test",
+    "test:integration": "node scripts/integration-tests.mjs",
     "replay:import": "node scripts/import-challenge-replay.mjs",
     "db:verify": "node scripts/verify-db-schema.mjs"
   },
