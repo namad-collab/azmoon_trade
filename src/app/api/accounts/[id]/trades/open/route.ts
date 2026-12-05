@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isSupportedReplayTimeframe } from "@/lib/replay-validation.js";
 import { getRiskDayKey } from "@/lib/risk-day.js";
 import { calculateAccountSnapshot } from "@/lib/simulation-engine.js";
 import { evaluateChallengeRisk } from "@/lib/risk-math.js";
@@ -43,16 +44,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       ) {
         return { error: "این آزمون در حال حاضر فعال نیست.", status: 409 as const };
       }
+      if (!account.replayTimeframe || !isSupportedReplayTimeframe(account.replayTimeframe) || !challenge.allowedTimeframes.includes(account.replayTimeframe)) {
+        return { error: "تایم‌فریم بازپخش حساب معتبر نیست.", status: 409 as const };
+      }
       if (account.replayCursor < 1) {
         return { error: "ابتدا حداقل یک کندل را در نمودار مشاهده کنید.", status: 409 as const };
       }
 
       const mark = await tx.challengeReplayCandle.findUnique({
         where: {
-          challengeId_sequence: {
-            challengeId: challenge.id,
-            sequence: account.replayCursor - 1,
-          },
+          challengeId_timeframe_sequence: { challengeId: challenge.id, timeframe: account.replayTimeframe!, sequence: account.replayCursor - 1 },
         },
         select: { close: true, openedAt: true },
       });
@@ -108,7 +109,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       let displayEntryPrice = mark.close.toString();
       if (challenge.hidePriceScale) {
         const reference = await tx.challengeReplayCandle.findUnique({
-          where: { challengeId_sequence: { challengeId: challenge.id, sequence: 0 } },
+          where: { challengeId_timeframe_sequence: { challengeId: challenge.id, timeframe: account.replayTimeframe!, sequence: 0 } },
           select: { close: true },
         });
         if (!reference) return { error: "مبنای نمایش قیمت در دسترس نیست.", status: 409 as const };
@@ -119,7 +120,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         data: {
           accountId,
           symbol: account.replaySymbol ?? challenge.symbol,
-          timeframe: account.replayTimeframe ?? challenge.allowedTimeframes[0],
+          timeframe: account.replayTimeframe,
           side: parsed.data.side,
           quantity: parsed.data.quantity,
           entryPrice: mark.close,
