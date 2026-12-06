@@ -156,13 +156,14 @@ export default function OrganizerReports() {
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 850 }}>
               <thead><tr style={{ color: "#91a1bb", textAlign: "right" }}>
-                {["رتبه","شرکت‌کننده","وضعیت","بازده٪","سود/زیان بسته","افت سرمایه","افت سرمایه٪","تعداد معاملات","نرخ برد٪","تخلف ثبت‌شده"].map((label) => <th key={label} style={{ padding: 9, borderBottom: "1px solid #34435e" }}>{label}</th>)}
+                {["رتبه","شرکت‌کننده","پرونده","وضعیت","بازده٪","سود/زیان بسته","افت سرمایه","افت سرمایه٪","تعداد معاملات","نرخ برد٪","تخلف ثبت‌شده"].map((label) => <th key={label} style={{ padding: 9, borderBottom: "1px solid #34435e" }}>{label}</th>)}
               </tr></thead>
               <tbody>
                 {report.participants.filter((item) => violationFilter === "ALL" || item.violationCount > 0).map((item) => (
                   <tr key={item.email} style={{ borderBottom: "1px solid #25324b" }}>
                     <td style={{ padding: 9 }}>{item.rank.toLocaleString("fa-IR")}</td>
                     <td style={{ padding: 9 }}>{item.displayName}<div style={{ color: "#91a1bb", fontSize: 10 }}>{item.email}</div></td>
+                    <td style={{ padding: 9 }}><a href={"/organizer/challenges/" + report.challenge.id + "/participants/" + item.participantId} style={{ color: "#8db8ff", whiteSpace: "nowrap" }}>مشاهده پرونده</a></td>
                     <td style={{ padding: 9 }}>{item.participantStatus}</td>
                     <td style={{ padding: 9 }}>{Number(item.returnPct).toLocaleString("fa-IR",{maximumFractionDigits:2})}</td>
                     <td style={{ padding: 9 }}>{Number(item.netRealizedPnl).toLocaleString("fa-IR",{maximumFractionDigits:2})}</td>
