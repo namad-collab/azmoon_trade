@@ -187,7 +187,7 @@ export async function GET(
       const violationRows = rankedRows.flatMap((row) => row.violations.map((violation) => ({ rank: row.rank, displayName: row.displayName, email: row.email, rule: violation.rule, at: violation.at })));
       const columns = ["rank", "displayName", "email", "rule", "at"] as const;
       const lines = [columns.join(","), ...violationRows.map((row) => columns.map((column) => csvCell(row[column])).join(","))];
-      return new NextResponse("\\uFEFF" + lines.join("\\r\\n"), {
+      return new NextResponse("\uFEFF" + lines.join("\r\n"), {
         headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": "attachment; filename=\"challenge-violations.csv\"", "Cache-Control": "no-store" },
       });
     }
