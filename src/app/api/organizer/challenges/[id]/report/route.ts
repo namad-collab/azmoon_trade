@@ -167,6 +167,22 @@ export async function GET(
     rows.sort((a, b) => Number(b.returnPct) - Number(a.returnPct));
     const rankedRows = rows.map((row, index) => ({ ...row, rank: row.finalRank ?? index + 1 }));
 
+    if (request.nextUrl.searchParams.get("format") === "xls") {
+      const xml = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+      const cell = (value: unknown, numeric = false) => "<Cell><Data ss:Type=\"" + (numeric && Number.isFinite(Number(value)) ? "Number" : "String") + "\">" + xml(value) + "</Data></Cell>";
+      const sheet = (name: string, headers: string[], rows: unknown[][]) => "<Worksheet ss:Name=\"" + xml(name) + "\"><Table><Row>" + headers.map((value) => cell(value)).join("") + "</Row>" + rows.map((row) => "<Row>" + row.map((value) => cell(value, typeof value === "number")).join("") + "</Row>").join("") + "</Table></Worksheet>";
+      const summaryRows = rankedRows.map((row) => [row.rank, row.displayName, row.email, row.participantStatus, row.initialBalance, row.balance, row.equity, row.returnPct, row.closedTrades, row.openTrades, row.wins, row.losses, row.winRatePct, row.netRealizedPnl, row.maxDrawdown, row.violationCount]);
+      const violationRows = rankedRows.flatMap((row) => row.violations.map((violation) => [row.rank, row.displayName, row.email, violation.rule, violation.at]));
+      const equityRows = rankedRows.flatMap((row) => row.equityCurve.map((point, index) => [row.rank, row.displayName, index, point.at, point.equity, point.drawdown]));
+      const workbook = '<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
+        sheet("Participants", ["Rank","Name","Email","Status","Initial balance","Balance","Equity","Return %","Closed trades","Open trades","Wins","Losses","Win rate %","Realized PnL","Max drawdown","Violations"], summaryRows) +
+        sheet("Violations", ["Rank","Name","Email","Rule","Timestamp"], violationRows) +
+        sheet("Equity", ["Rank","Name","Point","Timestamp","Equity","Drawdown"], equityRows) + "</Workbook>";
+      return new NextResponse(workbook, {
+        headers: { "Content-Type": "application/vnd.ms-excel; charset=utf-8", "Content-Disposition": "attachment; filename=\"challenge-report.xls\"", "Cache-Control": "no-store" },
+      });
+    }
+
     if (request.nextUrl.searchParams.get("format") === "violations") {
       const violationRows = rankedRows.flatMap((row) => row.violations.map((violation) => ({ rank: row.rank, displayName: row.displayName, email: row.email, rule: violation.rule, at: violation.at })));
       const columns = ["rank", "displayName", "email", "rule", "at"] as const;
