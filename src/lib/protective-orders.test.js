@@ -18,7 +18,7 @@ test("long take profit is triggered when stop is not touched", () => {
 
 test("short stop loss and take profit use inverse price directions", () => {
   assert.deepEqual(evaluateProtectiveOrder({ side: "SHORT", open: "100", high: "106", low: "98", stopLoss: "105", takeProfit: "95" }), {
-    reason: "STOP_LOSS", exitPrice: "105", ambiguousIntrabarResolution: "STOP_LOSS_FIRST",
+    reason: "STOP_LOSS", exitPrice: "105", ambiguousIntrabarResolution: null,
   });
 });
 
