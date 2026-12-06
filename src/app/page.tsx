@@ -771,7 +771,6 @@ export default function Home() {
                 )}
 
                 <div style={{ marginTop: 18 }}>
-                  <h3>نمودار کندل</h3>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 8 }}>
                     <h3 style={{ margin: 0 }}>نمودار کندل</h3>
                     <label style={{ color: "#b8c7df", fontSize: 12 }}>تایم‌فریم
@@ -780,7 +779,7 @@ export default function Home() {
                       </select>
                     </label>
                   </div>
-                  <CandlestickChart candles={candles} drawingScope={account?.id && account.challengeId ? `${account.id}:${account.challengeId}:${account?.replayTimeframe ?? display?.timeframe ?? "hidden"}` : undefined} trades={trades.filter((trade) => trade.status === "OPEN").map((trade) => ({ ...trade, openedAt: trade.openedCandleTime ?? undefined }))} side={side} stopLoss={stopLoss} takeProfit={takeProfit} onSetStopLoss={setStopLoss} onSetTakeProfit={setTakeProfit} onUpdateTradeProtection={updateTradeProtection} priceScaleHidden={Boolean(display?.priceScaleHidden)} replayDisabled={busy || account?.status !== "ACTIVE"} isPlaying={isPlaying} onReplayStep={() => void advanceReplay()} onReplayToggle={() => setIsPlaying((value) => !value)} onOpenPosition={() => void openTrade()} />
+                  <CandlestickChart candles={candles} drawingScope={account?.id && account.challengeId ? `${account.id}:${account.challengeId}:${account?.replayTimeframe ?? display?.timeframe ?? "hidden"}` : undefined} trades={trades.filter((trade) => trade.status === "OPEN").map((trade) => ({ ...trade, openedAt: trade.openedCandleTime ?? undefined }))} side={side} stopLoss={stopLoss} takeProfit={takeProfit} onSetStopLoss={setStopLoss} onSetTakeProfit={setTakeProfit} onUpdateTradeProtection={updateTradeProtection} priceScaleHidden={Boolean(display?.priceScaleHidden)} replayDisabled={busy || account?.status !== "ACTIVE" || !account?.replayCursor} isPlaying={isPlaying} onReplayStep={() => void advanceReplay()} onReplayToggle={() => setIsPlaying((value) => !value)} onOpenPosition={() => void openTrade()} />
                   <details style={{ marginTop: 12, background: "#0b1324", border: "1px solid #293953", borderRadius: 10, padding: 12 }}>
                     <summary style={{ cursor: "pointer", color: "#c4d1e7", fontWeight: 700 }}>جدول کندل‌های اخیر ({candles.length.toLocaleString("fa-IR")})</summary>
                     {candles.length === 0 ? <p style={{ color: "#91a1bb" }}>برای مشاهدهٔ داده‌ها، کندل بعدی را دریافت کنید.</p> : (
