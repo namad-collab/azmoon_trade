@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 function csvCell(value: unknown) {
   const raw = value === null || value === undefined ? "" : String(value);
-  const safe = /^\\s*[=+@-]/.test(raw) ? "'" + raw : raw;
+  const safe = /^\s*[=+@-]/.test(raw) && !/^-?\d+(?:\.\d+)?$/.test(raw) ? "'" + raw : raw;
   return '"' + safe.replace(/"/g, '""') + '"';
 }
 
@@ -104,7 +104,7 @@ export async function GET(
       const rows = trades.map((trade) => columns.map((key) => key === "eventCount"
         ? csvCell(trade.events.length)
         : csvCell(trade[key as keyof typeof trade])).join(","));
-      return new NextResponse("\uFEFF" + [columns.join(","), ...rows].join("\\r\\n"), {
+      return new NextResponse("\uFEFF" + [columns.join(","), ...rows].join("\r\n"), {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
           "Content-Disposition": 'attachment; filename="participant-trades.csv"',
