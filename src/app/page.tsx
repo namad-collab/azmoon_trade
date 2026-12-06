@@ -130,6 +130,7 @@ export default function Home() {
   const [stopLoss, setStopLoss] = useState("");
   const [takeProfit, setTakeProfit] = useState("");
   const [protectionDrafts, setProtectionDrafts] = useState<Record<string, { stopLoss: string; takeProfit: string }>>({});
+  const [closeConfirmTradeId, setCloseConfirmTradeId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [replaySpeed, setReplaySpeed] = useState(1000);
   const [leaderboardId, setLeaderboardId] = useState("");
@@ -212,6 +213,7 @@ export default function Home() {
     setIsPlaying(false);
     if (!accountId) {
       setAccount(null);
+      setCloseConfirmTradeId(null);
       setTrades([]);
       setCandles([]);
       setRisk(null);
@@ -375,7 +377,8 @@ export default function Home() {
         body: "{}",
       });
       await refreshTrades();
-      setNotice("موقعیت بسته شد.");
+      setCloseConfirmTradeId(null);
+      setNotice("موقعیت شبیه‌سازی‌شده در قیمت آخرین کندل آشکارشده بسته شد.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "بستن موقعیت انجام نشد.");
     } finally {
@@ -452,6 +455,7 @@ export default function Home() {
       setChallenges([]);
       setAccountId("");
       setAccount(null);
+      setCloseConfirmTradeId(null);
       setTrades([]);
       setCandles([]);
       setRisk(null);
@@ -766,7 +770,15 @@ export default function Home() {
                                 </div>
                                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                                   <button type="button" onClick={() => saveTradeProtection(trade)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#28518b", padding: "7px 11px" }}>ذخیره SL/TP</button>
-                                  <button type="button" onClick={() => closeTrade(trade.id)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#8b3947", padding: "7px 11px" }}>بستن موقعیت</button>
+                                  {closeConfirmTradeId === trade.id ? (
+                                    <>
+                                      <span style={{ color: "#ffb4bd", fontSize: 11, alignSelf: "center" }}>خروج در قیمت بسته‌شدن آخرین کندل آشکارشده ثبت می‌شود. تأیید می‌کنید؟</span>
+                                      <button type="button" onClick={() => closeTrade(trade.id)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#a52f43", padding: "7px 11px" }}>تأیید بستن</button>
+                                      <button type="button" onClick={() => setCloseConfirmTradeId(null)} disabled={busy} style={{ ...buttonStyle, background: "#34435e", padding: "7px 11px" }}>انصراف</button>
+                                    </>
+                                  ) : (
+                                    <button type="button" onClick={() => setCloseConfirmTradeId(trade.id)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#8b3947", padding: "7px 11px" }}>بستن موقعیت</button>
+                                  )}
                                 </div>
                               </div>
                             )}
