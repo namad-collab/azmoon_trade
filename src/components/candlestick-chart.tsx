@@ -222,7 +222,7 @@ export default function CandlestickChart({
     return visible[index]?.time ?? null;
   }
 
-  function drawingAt(clientX: number, clientY: number): { id: string; handle: "start" | "end" | "horizontal" } | null {
+  function drawingAt(clientX: number, clientY: number): { id: string; handle: "start" | "end" | "horizontal" | "body" } | null {
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect || !visible.length || !drawings.length) return null;
     const left = 12, right = 92, top = 18, bottom = 54, volumeH = 64;
@@ -246,9 +246,9 @@ export default function CandlestickChart({
       const t=l?Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/l)):0;
       return Math.hypot(x-(x1+t*dx),y-(y1+t*dy));
     };
-    let best: {id:string;handle:"start"|"end"|"horizontal";distance:number}|null=null;
+    let best: {id:string;handle:"start"|"end"|"horizontal"|"body";distance:number}|null=null;
     for (const drawing of drawings) {
-      let distance=Infinity, handle:"start"|"end"|"horizontal"="horizontal";
+      let distance=Infinity, handle:"start"|"end"|"horizontal"|"body"="horizontal";
       if (drawing.kind==="horizontal-line") distance=Math.abs(py-priceY(drawing.start.price));
       else {
         const a=visible.findIndex((candle)=>candle.time===drawing.start.time);
@@ -257,7 +257,7 @@ export default function CandlestickChart({
           const x1=left+slot*(a+0.5), y1=priceY(drawing.start.price), x2=left+slot*(b+0.5), y2=priceY(drawing.end.price);
           const startDistance=Math.hypot(px-x1,py-y1), endDistance=Math.hypot(px-x2,py-y2);
           if(startDistance<=11||endDistance<=11) { distance=Math.min(startDistance,endDistance); handle=startDistance<=endDistance?"start":"end"; }
-          else distance=segmentDistance(px,py,x1,y1,x2,y2);
+          else { distance=segmentDistance(px,py,x1,y1,x2,y2); handle="body"; }
         }
       }
       if(distance<=9&&(!best||distance<best.distance)) best={id:drawing.id,handle,distance};
@@ -336,7 +336,7 @@ export default function CandlestickChart({
     if (drag.current?.kind === "drawing") {
       const price = priceAt(event.clientY);
       const time = candleTimeAt(event.clientX);
-      if (price !== null && price > 0) {
+      if (price !== null && price > 0 && drag.current.handle !== "body") {
         const active = drag.current;
         setDrawings((items) => items.map((item) => {
           if (item.id !== active.drawingId) return item;
