@@ -95,6 +95,7 @@ export default function OrganizerReports() {
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <button type="button" disabled={busy} onClick={() => openReport(item.id)} style={button}>مشاهده گزارش</button>
                 <a href={"/api/organizer/challenges/" + item.id + "/report?format=csv"} style={button}>خروجی CSV</a>
+                <a href={"/api/organizer/challenges/" + item.id + "/report?format=xls"} style={{ ...button, background: "#28734a" }}>گزارش Excel چندبرگه‌ای</a>
                 <a href={"/api/organizer/challenges/" + item.id + "/report?format=violations"} style={{ ...button, background: "#72512a" }}>گزارش تخلفات CSV</a>
               </div>
             </div>
