@@ -85,7 +85,6 @@ export async function GET(
           where: {
             entityType: "Account",
             entityId: { in: accountIds },
-            action: { in: ["ACCOUNT_FINALIZED", "CHALLENGE_RISK_BREACH", "SIMULATED_TRADE_OPENED", "SIMULATED_TRADE_CLOSED"] },
           },
           select: { entityId: true, action: true, metadata: true, createdAt: true },
           orderBy: { createdAt: "asc" },
@@ -154,6 +153,8 @@ export async function GET(
         netRealizedPnl: netPnl.toFixed(2),
         maxDrawdown: maxDrawdown.toFixed(2),
         violations,
+        violationSummary: violations.map((item) => item.rule).join("|"),
+        violationCount: violations.length,
       };
     });
 
@@ -165,7 +166,7 @@ export async function GET(
         "rank", "displayName", "email", "participantStatus", "accountStatus",
         "initialBalance", "balance", "equity", "returnPct", "closedTrades",
         "openTrades", "wins", "losses", "winRatePct", "netRealizedPnl",
-        "maxDrawdown", "replayTimeframe", "replayCursor",
+        "maxDrawdown", "violationCount", "violationSummary", "replayTimeframe", "replayCursor",
       ] as const;
       const lines = [
         columns.join(","),
