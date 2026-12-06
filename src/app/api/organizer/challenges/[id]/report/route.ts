@@ -113,12 +113,14 @@ export async function GET(
       let equity = Number(account.initialBalance);
       let peak = equity;
       let maxDrawdown = 0;
+      let maxDrawdownPct = 0;
       const equityCurve = [{ at: account.createdAt.toISOString(), equity: equity.toFixed(2), drawdown: "0.00" }];
       for (const trade of closedTrades) {
         equity += Number(trade.realizedPnl ?? 0);
         peak = Math.max(peak, equity);
         const drawdown = peak - equity;
         maxDrawdown = Math.max(maxDrawdown, drawdown);
+        maxDrawdownPct = Math.max(maxDrawdownPct, peak > 0 ? (drawdown / peak) * 100 : 0);
         equityCurve.push({ at: (trade.closedAt ?? trade.openedAt).toISOString(), equity: equity.toFixed(2), drawdown: drawdown.toFixed(2) });
       }
       const logs = logsByAccount.get(account.id) ?? [];
@@ -157,6 +159,7 @@ export async function GET(
         winRatePct: closedTrades.length ? ((wins / closedTrades.length) * 100).toFixed(2) : "0.00",
         netRealizedPnl: netPnl.toFixed(2),
         maxDrawdown: maxDrawdown.toFixed(2),
+        maxDrawdownPct: maxDrawdownPct.toFixed(2),
         violations,
         equityCurve,
         violationSummary: violations.map((item) => item.rule).join("|"),
@@ -171,11 +174,11 @@ export async function GET(
       const xml = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
       const cell = (value: unknown, numeric = false) => "<Cell><Data ss:Type=\"" + (numeric && Number.isFinite(Number(value)) ? "Number" : "String") + "\">" + xml(value) + "</Data></Cell>";
       const sheet = (name: string, headers: string[], rows: unknown[][]) => "<Worksheet ss:Name=\"" + xml(name) + "\"><Table><Row>" + headers.map((value) => cell(value)).join("") + "</Row>" + rows.map((row) => "<Row>" + row.map((value) => cell(value, typeof value === "number")).join("") + "</Row>").join("") + "</Table></Worksheet>";
-      const summaryRows = rankedRows.map((row) => [row.rank, row.displayName, row.email, row.participantStatus, row.initialBalance, row.balance, row.equity, row.returnPct, row.closedTrades, row.openTrades, row.wins, row.losses, row.winRatePct, row.netRealizedPnl, row.maxDrawdown, row.violationCount]);
+      const summaryRows = rankedRows.map((row) => [row.rank, row.displayName, row.email, row.participantStatus, row.initialBalance, row.balance, row.equity, row.returnPct, row.closedTrades, row.openTrades, row.wins, row.losses, row.winRatePct, row.netRealizedPnl, row.maxDrawdown, row.maxDrawdownPct, row.violationCount]);
       const violationRows = rankedRows.flatMap((row) => row.violations.map((violation) => [row.rank, row.displayName, row.email, violation.rule, violation.at]));
       const equityRows = rankedRows.flatMap((row) => row.equityCurve.map((point, index) => [row.rank, row.displayName, index, point.at, point.equity, point.drawdown]));
       const workbook = '<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
-        sheet("Participants", ["Rank","Name","Email","Status","Initial balance","Balance","Equity","Return %","Closed trades","Open trades","Wins","Losses","Win rate %","Realized PnL","Max drawdown","Violations"], summaryRows) +
+        sheet("Participants", ["Rank","Name","Email","Status","Initial balance","Balance","Equity","Return %","Closed trades","Open trades","Wins","Losses","Win rate %","Realized PnL","Max drawdown","Max drawdown %","Violations"], summaryRows) +
         sheet("Violations", ["Rank","Name","Email","Rule","Timestamp"], violationRows) +
         sheet("Equity", ["Rank","Name","Point","Timestamp","Equity","Drawdown"], equityRows) + "</Workbook>";
       return new NextResponse(workbook, {
@@ -197,7 +200,7 @@ export async function GET(
         "rank", "displayName", "email", "participantStatus", "accountStatus",
         "initialBalance", "balance", "equity", "returnPct", "closedTrades",
         "openTrades", "wins", "losses", "winRatePct", "netRealizedPnl",
-        "maxDrawdown", "violationCount", "violationSummary", "replayTimeframe", "replayCursor",
+        "maxDrawdown", "maxDrawdownPct", "violationCount", "violationSummary", "replayTimeframe", "replayCursor",
       ] as const;
       const lines = [
         columns.join(","),
