@@ -19,6 +19,7 @@ type ReportParticipant = {
   returnPct: string;
   netRealizedPnl: string;
   maxDrawdown: string;
+  maxDrawdownPct: string;
   closedTrades: number;
   winRatePct: string;
   violationCount: number;
@@ -129,7 +130,7 @@ export default function OrganizerReports() {
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 850 }}>
               <thead><tr style={{ color: "#91a1bb", textAlign: "right" }}>
-                {["رتبه","شرکت‌کننده","وضعیت","بازده٪","سود/زیان بسته","افت سرمایه","تعداد معاملات","نرخ برد٪","تخلف ثبت‌شده"].map((label) => <th key={label} style={{ padding: 9, borderBottom: "1px solid #34435e" }}>{label}</th>)}
+                {["رتبه","شرکت‌کننده","وضعیت","بازده٪","سود/زیان بسته","افت سرمایه","افت سرمایه٪","تعداد معاملات","نرخ برد٪","تخلف ثبت‌شده"].map((label) => <th key={label} style={{ padding: 9, borderBottom: "1px solid #34435e" }}>{label}</th>)}
               </tr></thead>
               <tbody>
                 {report.participants.filter((item) => violationFilter === "ALL" || item.violationCount > 0).map((item) => (
@@ -140,6 +141,7 @@ export default function OrganizerReports() {
                     <td style={{ padding: 9 }}>{Number(item.returnPct).toLocaleString("fa-IR",{maximumFractionDigits:2})}</td>
                     <td style={{ padding: 9 }}>{Number(item.netRealizedPnl).toLocaleString("fa-IR",{maximumFractionDigits:2})}</td>
                     <td style={{ padding: 9 }}>{Number(item.maxDrawdown).toLocaleString("fa-IR",{maximumFractionDigits:2})}</td>
+                    <td style={{ padding: 9 }}>{Number(item.maxDrawdownPct).toLocaleString("fa-IR",{maximumFractionDigits:2})}</td>
                     <td style={{ padding: 9 }}>{item.closedTrades.toLocaleString("fa-IR")}</td>
                     <td style={{ padding: 9 }}>{Number(item.winRatePct).toLocaleString("fa-IR")}</td>
                     <td style={{ padding: 9 }} title={item.violationSummary}>{item.violationCount.toLocaleString("fa-IR")}</td>
