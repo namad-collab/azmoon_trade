@@ -209,6 +209,7 @@ export default function Home() {
   }, [user]);
 
   useEffect(() => {
+    setIsPlaying(false);
     if (!accountId) {
       setAccount(null);
       setTrades([]);
@@ -291,7 +292,8 @@ export default function Home() {
   }
 
   async function advanceReplay() {
-    if (!accountId) return;
+    const requestedAccountId = accountId;
+    if (!requestedAccountId) return;
     setBusy(true);
     setError("");
     try {
@@ -301,18 +303,23 @@ export default function Home() {
         risk: Risk;
         display: { symbol: string | null; timeframe: string | null; priceScaleHidden?: boolean };
         triggeredOrders: Array<{ tradeId: string; reason: "STOP_LOSS" | "TAKE_PROFIT"; exitPrice: string; realizedPnl: string }>;
-      }>(`/api/accounts/${accountId}/replay/step`, { method: "POST", body: "{}" });
+      }>(`/api/accounts/${requestedAccountId}/replay/step`, { method: "POST", body: "{}" });
+      if (accountId !== requestedAccountId) return;
+      const tradeData = await api<{ account: Account; trades: Trade[] }>(`/api/accounts/${requestedAccountId}/trades`);
+      if (accountId !== requestedAccountId) return;
       setCandles((current) => [...current, data.candle].slice(-40));
-      setAccount(data.account);
+      setAccount(tradeData.account);
+      setTrades(tradeData.trades);
       setRisk(data.risk);
       setDisplay(data.display);
-      await refreshTrades();
       if (data.triggeredOrders.length > 0) {
         setNotice(data.triggeredOrders.map((item) => (item.reason === "STOP_LOSS" ? "حد ضرر" : "حد سود") + " فعال شد؛ خروج " + item.exitPrice + "، نتیجه " + item.realizedPnl).join(" | "));
       }
     } catch (err) {
-      setIsPlaying(false);
-      setError(err instanceof Error ? err.message : "دریافت کندل انجام نشد.");
+      if (accountId === requestedAccountId) {
+        setIsPlaying(false);
+        setError(err instanceof Error ? err.message : "دریافت کندل انجام نشد.");
+      }
     } finally {
       setBusy(false);
     }
@@ -633,7 +640,8 @@ export default function Home() {
                   <button onClick={advanceReplay} disabled={busy || isPlaying || account?.status !== "ACTIVE"} style={buttonStyle}>یک کندل جلو</button>
                   <button onClick={() => setIsPlaying((value) => !value)} disabled={account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: isPlaying ? "#8b3947" : "#16866b" }}>{isPlaying ? "توقف Replay" : "پخش Replay"}</button>
                   <label style={{ color: "#a9b8d0", fontSize: 12 }}>سرعت
-                    <select value={replaySpeed} onChange={(event) => setReplaySpeed(Number(event.target.value))} disabled={isPlaying} style={{ ...inputStyle, width: 110, marginTop: 0, marginRight: 6 }}>
+                    <select value={replaySpeed} onChange={(event) => setReplaySpeed(Number(event.target.value))} style={{ ...inputStyle, width: 110, marginTop: 0, marginRight: 6 }}>
+                      <option value={250}>4x</option>
                       <option value={500}>2x</option>
                       <option value={1000}>1x</option>
                       <option value={2000}>0.5x</option>
