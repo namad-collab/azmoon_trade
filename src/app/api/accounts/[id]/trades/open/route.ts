@@ -14,6 +14,8 @@ import { normalizePriceForHiddenScale } from "@/lib/price-display.js";
 const schema = z.object({
   side: z.enum(["LONG", "SHORT"]),
   quantity: z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:[.][0-9]{1,6})?$/),
+  stopLoss: z.string().regex(/^(?:0|[1-9][0-9]{0,9})(?:[.][0-9]{1,10})?$/).optional().nullable(),
+  takeProfit: z.string().regex(/^(?:0|[1-9][0-9]{0,9})(?:[.][0-9]{1,10})?$/).optional().nullable(),
 });
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -116,6 +118,19 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         displayEntryPrice = normalizePriceForHiddenScale(mark.close.toString(), reference.close.toString());
       }
 
+      const entryPrice = mark.close.toString();
+      const stopLoss = parsed.data.stopLoss ?? null;
+      const takeProfit = parsed.data.takeProfit ?? null;
+      const stopLossValue = stopLoss === null ? null : Number(stopLoss);
+      const takeProfitValue = takeProfit === null ? null : Number(takeProfit);
+      const entryValue = Number(entryPrice);
+      if (
+        (stopLossValue !== null && (!Number.isFinite(stopLossValue) || stopLossValue <= 0 || (parsed.data.side === "LONG" ? stopLossValue >= entryValue : stopLossValue <= entryValue))) ||
+        (takeProfitValue !== null && (!Number.isFinite(takeProfitValue) || takeProfitValue <= 0 || (parsed.data.side === "LONG" ? takeProfitValue <= entryValue : takeProfitValue >= entryValue)))
+      ) {
+        return { error: "حد ضرر و حد سود باید در سمت صحیح قیمت ورود قرار بگیرند.", status: 400 as const };
+      }
+
       const trade = await tx.trade.create({
         data: {
           accountId,
@@ -124,6 +139,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           side: parsed.data.side,
           quantity: parsed.data.quantity,
           entryPrice: mark.close,
+          stopLoss,
+          takeProfit,
         },
       });
       await tx.account.update({
@@ -135,7 +152,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           tradeId: trade.id,
           actorUserId: user.id,
           eventType: "OPENED",
-          payload: { entryPrice: mark.close.toString(), quantity: parsed.data.quantity, side: parsed.data.side },
+          payload: { entryPrice: mark.close.toString(), quantity: parsed.data.quantity, side: parsed.data.side, stopLoss, takeProfit, execution: "LAST_VISIBLE_CANDLE_CLOSE" },
         },
       });
       await tx.auditLog.create({
@@ -153,6 +170,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           side: trade.side,
           quantity: trade.quantity.toString(),
           entryPrice: displayEntryPrice,
+          stopLoss: trade.stopLoss?.toString() ?? null,
+          takeProfit: trade.takeProfit?.toString() ?? null,
           status: trade.status,
           openedAt: trade.openedAt.toISOString(),
         },
