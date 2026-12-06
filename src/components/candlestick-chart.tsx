@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 type CandlePoint = { time: string; open: string; high: string; low: string; close: string; volume?: string | null };
 type TradeOverlay = { id: string; side: "LONG" | "SHORT"; entryPrice: string; stopLoss: string | null; takeProfit: string | null; quantity?: string; unrealizedPnl?: string | null; openedAt?: string };
@@ -24,7 +24,7 @@ function getPriceBounds(values: number[], zoom: number) {
 export default function CandlestickChart({
   candles, trades = [], side = "LONG", stopLoss = "", takeProfit = "",
   onSetStopLoss, onSetTakeProfit, onUpdateTradeProtection, drawingScope, priceScaleHidden = false,
-  replayDisabled = false, isPlaying = false, onReplayStep, onReplayToggle, onOpenPosition,
+  replayDisabled = false, isPlaying = false, onReplayStep, onReplayToggle, onOpenPosition, positionControls,
 }: {
   candles: CandlePoint[];
   trades?: TradeOverlay[];
@@ -41,6 +41,7 @@ export default function CandlestickChart({
   onReplayStep?: () => void;
   onReplayToggle?: () => void;
   onOpenPosition?: () => void;
+  positionControls?: ReactNode;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -147,14 +148,14 @@ export default function CandlestickChart({
     const min = bounds.min + priceShift, max = bounds.max + priceShift;
     const range = max - min || 1;
     const y = (price: number) => top + (max - price) / range * plotH;
-    const slot = plotW / Math.max(visible.length + 3, 1);
+    const slot = plotW / Math.max(visible.length + 6, 1);
     const bodyW = Math.max(2, Math.min(14, slot * 0.68));
 
     ctx.font = "11px sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = colors.text;
     for (let i = 0; i <= 5; i++) {
       const price = max - range * i / 5, py = y(price);
       ctx.strokeStyle = colors.grid; ctx.setLineDash([3, 5]); ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(xStart, py); ctx.lineTo(plotRight, py); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(left, py); ctx.lineTo(plotRight, py); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillText(price.toFixed(5), plotRight + 8, py + 4);
     }
 
@@ -263,7 +264,7 @@ export default function CandlestickChart({
   function candleTimeAt(clientX: number) {
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect || !visible.length) return null;
-    const left = 12, plotRight = size.width - 92, slot = (plotRight - left) / (visible.length + 3);
+    const left = 12, plotRight = size.width - 92, slot = (plotRight - left) / (visible.length + 6);
     const x = (clientX - rect.left) * (size.width / rect.width);
     const index = Math.max(0, Math.min(visible.length - 1, Math.floor((x - left) / slot)));
     return visible[index]?.time ?? null;
@@ -286,7 +287,7 @@ export default function CandlestickChart({
     const py = (clientY - rect.top) * (size.height / rect.height);
     if (px < left || px > plotRight || py < top || py > plotBottom) return null;
     const priceY = (price: number) => top + (max - price) / (max - min) * (plotBottom - top);
-    const slot = (plotRight - left) / (visible.length + 3);
+    const slot = (plotRight - left) / (visible.length + 6);
     const segmentDistance = (x:number,y:number,x1:number,y1:number,x2:number,y2:number) => {
       const dx=x2-x1,dy=y2-y1,l=dx*dx+dy*dy;
       const t=l?Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/l)):0;
@@ -302,11 +303,11 @@ export default function CandlestickChart({
         if(a>=0&&b>=0) {
           const x1=left+slot*(a+0.5), y1=priceY(drawing.start.price), x2=left+slot*(b+0.5), y2=priceY(drawing.end.price);
           const startDistance=Math.hypot(px-x1,py-y1), endDistance=Math.hypot(px-x2,py-y2);
-          if(startDistance<=11||endDistance<=11) { distance=Math.min(startDistance,endDistance); handle=startDistance<=endDistance?"start":"end"; }
+          if(startDistance<=17||endDistance<=17) { distance=Math.min(startDistance,endDistance); handle=startDistance<=endDistance?"start":"end"; }
           else { distance=segmentDistance(px,py,x1,y1,x2,y2); handle="body"; }
         }
       }
-      if(distance<=9&&(!best||distance<best.distance)) best={id:drawing.id,handle,distance};
+      if(distance<=17&&(!best||distance<best.distance)) best={id:drawing.id,handle,distance};
     }
     return best ? {id:best.id,handle:best.handle} : null;
   }
@@ -400,7 +401,7 @@ export default function CandlestickChart({
     const chartX = (event.clientX - rect.left) * (size.width / rect.width);
     const plotLeft = 12, plotRight = size.width - 92;
     if (chartX >= plotLeft && chartX <= plotRight && visible.length) {
-      const slot = (plotRight - plotLeft) / (visible.length + 3);
+      const slot = (plotRight - plotLeft) / (visible.length + 6);
       const index = Math.max(0, Math.min(visible.length - 1, Math.floor((chartX - plotLeft) / slot)));
       setHoveredCandleTime(visible[index]?.time ?? null);
     }
@@ -453,7 +454,8 @@ export default function CandlestickChart({
   return (
     <div ref={wrapRef} style={{ background: colors.bg, border: "1px solid #263650", borderRadius: 12, padding: 8, overflow: "hidden", position: "relative" }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "5px 5px 10px" }}>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          {positionControls}
           {onReplayStep && <button type="button" disabled={replayDisabled || isPlaying} onClick={onReplayStep} style={{ background: "#28518b", color: "#fff", border: 0, borderRadius: 7, padding: "7px 10px", cursor: "pointer", fontSize: 11 }}>＋ کندل بعدی</button>}
           {onReplayToggle && <button type="button" disabled={replayDisabled} onClick={onReplayToggle} style={{ background: isPlaying ? "#8b3947" : "#16866b", color: "#fff", border: 0, borderRadius: 7, padding: "7px 10px", cursor: "pointer", fontSize: 11 }}>{isPlaying ? "توقف Replay" : "پخش Replay"}</button>}
           {onOpenPosition && <button type="button" disabled={replayDisabled} onClick={onOpenPosition} style={{ background: "#2764d8", color: "#fff", border: 0, borderRadius: 7, padding: "7px 10px", cursor: "pointer", fontSize: 11 }}>بازکردن موقعیت</button>}
