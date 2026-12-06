@@ -40,6 +40,8 @@ type Trade = {
   unrealizedPnl: string | null;
   openedAt: string;
   closedAt: string | null;
+  symbol?: string | null;
+  timeframe?: string | null;
 };
 type Candle = {
   time: string;
@@ -131,6 +133,7 @@ export default function Home() {
   const [takeProfit, setTakeProfit] = useState("");
   const [protectionDrafts, setProtectionDrafts] = useState<Record<string, { stopLoss: string; takeProfit: string }>>({});
   const [closeConfirmTradeId, setCloseConfirmTradeId] = useState<string | null>(null);
+  const [tradeHistoryFilter, setTradeHistoryFilter] = useState<"ALL" | "OPEN" | "CLOSED">("ALL");
   const [isPlaying, setIsPlaying] = useState(false);
   const [replaySpeed, setReplaySpeed] = useState(1000);
   const [leaderboardId, setLeaderboardId] = useState("");
@@ -746,46 +749,71 @@ export default function Home() {
                   </form>
 
                   <div style={{ background: "#0b1324", borderRadius: 12, padding: 15 }}>
-                    <h3 style={{ marginTop: 0 }}>معاملات حساب</h3>
-                    {trades.length === 0 ? <p style={{ color: "#91a1bb", fontSize: 13 }}>هنوز معامله‌ای ثبت نشده است.</p> : (
-                      <div style={{ display: "grid", gap: 10 }}>
-                        {trades.map((trade) => (
-                          <div key={trade.id} style={{ borderBottom: "1px solid #293953", paddingBottom: 10 }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                              <strong>{trade.side === "LONG" ? "خرید" : "فروش"} — {trade.quantity}</strong>
-                              <span style={{ color: trade.status === "OPEN" ? "#e6c27b" : "#91a1bb" }}>{trade.status}</span>
-                            </div>
-                            <div style={{ color: "#a9b8d0", fontSize: 12, marginTop: 5 }}>ورود: {trade.entryPrice} | خروج: {trade.exitPrice ?? "—"}</div>
-                            <div style={{ color: "#a9b8d0", fontSize: 12, marginTop: 4 }}>SL: {trade.stopLoss ?? "—"} | TP: {trade.takeProfit ?? "—"}</div>
-                            <div style={{ color: "#a9b8d0", fontSize: 12, marginTop: 4 }}>سود/زیان: {trade.status === "OPEN" ? trade.unrealizedPnl ?? "—" : trade.realizedPnl ?? "—"}</div>
-                            {trade.status === "OPEN" && (
-                              <div style={{ display: "grid", gap: 8, marginTop: 9 }}>
-                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                                  <label style={{ color: "#a9b8d0", fontSize: 11 }}>حد ضرر
-                                    <input inputMode="decimal" value={(protectionDrafts[trade.id]?.stopLoss ?? trade.stopLoss ?? "")} onChange={(event) => setProtectionDrafts((current) => ({ ...current, [trade.id]: { stopLoss: event.target.value, takeProfit: current[trade.id]?.takeProfit ?? trade.takeProfit ?? "" } }))} style={{ ...inputStyle, padding: "8px 9px" }} />
-                                  </label>
-                                  <label style={{ color: "#a9b8d0", fontSize: 11 }}>حد سود
-                                    <input inputMode="decimal" value={(protectionDrafts[trade.id]?.takeProfit ?? trade.takeProfit ?? "")} onChange={(event) => setProtectionDrafts((current) => ({ ...current, [trade.id]: { stopLoss: current[trade.id]?.stopLoss ?? trade.stopLoss ?? "", takeProfit: event.target.value } }))} style={{ ...inputStyle, padding: "8px 9px" }} />
-                                  </label>
-                                </div>
-                                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                                  <button type="button" onClick={() => saveTradeProtection(trade)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#28518b", padding: "7px 11px" }}>ذخیره SL/TP</button>
-                                  {closeConfirmTradeId === trade.id ? (
-                                    <>
-                                      <span style={{ color: "#ffb4bd", fontSize: 11, alignSelf: "center" }}>خروج در قیمت بسته‌شدن آخرین کندل آشکارشده ثبت می‌شود. تأیید می‌کنید؟</span>
-                                      <button type="button" onClick={() => closeTrade(trade.id)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#a52f43", padding: "7px 11px" }}>تأیید بستن</button>
-                                      <button type="button" onClick={() => setCloseConfirmTradeId(null)} disabled={busy} style={{ ...buttonStyle, background: "#34435e", padding: "7px 11px" }}>انصراف</button>
-                                    </>
-                                  ) : (
-                                    <button type="button" onClick={() => setCloseConfirmTradeId(trade.id)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#8b3947", padding: "7px 11px" }}>بستن موقعیت</button>
-                                  )}
-                                </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                      <h3 style={{ margin: 0 }}>تاریخچه معاملات</h3>
+                      <span style={{ color: "#91a1bb", fontSize: 11 }}>آخرین {trades.length} معاملهٔ دریافت‌شده</span>
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 7, margin: "13px 0" }}>
+                      {([
+                        ["ALL", "همه", trades.length],
+                        ["OPEN", "باز", trades.filter((item) => item.status === "OPEN").length],
+                        ["CLOSED", "بسته‌شده", trades.filter((item) => item.status !== "OPEN").length],
+                      ] as const).map(([value, label, count]) => (
+                        <button key={value} type="button" onClick={() => setTradeHistoryFilter(value)} style={{ ...buttonStyle, padding: "7px 11px", background: tradeHistoryFilter === value ? "#2764d8" : "#293750", border: tradeHistoryFilter === value ? "1px solid #78a5ff" : "1px solid #34435e" }}>
+                          {label} ({count})
+                        </button>
+                      ))}
+                    </div>
+                    {trades.length === 0 ? <p style={{ color: "#91a1bb", fontSize: 13 }}>هنوز معامله‌ای ثبت نشده است.</p> : (() => {
+                      const visibleTrades = trades.filter((item) => tradeHistoryFilter === "ALL" || (tradeHistoryFilter === "OPEN" ? item.status === "OPEN" : item.status !== "OPEN"));
+                      return visibleTrades.length === 0 ? <p style={{ color: "#91a1bb", fontSize: 13 }}>در این دسته معامله‌ای وجود ندارد.</p> : (
+                        <div style={{ display: "grid", gap: 12 }}>
+                          {visibleTrades.map((trade) => (
+                            <div key={trade.id} style={{ border: "1px solid #293953", borderRadius: 10, padding: 12 }}>
+                              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                                <strong>{trade.side === "LONG" ? "خرید (LONG)" : "فروش (SHORT)"} — {trade.quantity}</strong>
+                                <span style={{ color: trade.status === "OPEN" ? "#e6c27b" : trade.status === "CLOSED" ? "#8de3c5" : "#91a1bb" }}>{trade.status === "OPEN" ? "باز" : trade.status === "CLOSED" ? "بسته‌شده" : "لغوشده"}</span>
                               </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                              <div style={{ color: "#91a1bb", fontSize: 11, marginTop: 5 }}>
+                                {trade.symbol ?? "نماد مخفی"}{trade.timeframe ? " · " + trade.timeframe : ""}
+                              </div>
+                              <div style={{ color: "#a9b8d0", fontSize: 12, marginTop: 7 }}>ورود: {trade.entryPrice} · خروج: {trade.exitPrice ?? "—"}</div>
+                              <div style={{ color: "#a9b8d0", fontSize: 12, marginTop: 4 }}>SL: {trade.stopLoss ?? "—"} · TP: {trade.takeProfit ?? "—"}</div>
+                              <div style={{ color: "#a9b8d0", fontSize: 12, marginTop: 4 }}>زمان ورود: {new Date(trade.openedAt).toLocaleString("fa-IR")}</div>
+                              {trade.closedAt && <div style={{ color: "#a9b8d0", fontSize: 12, marginTop: 4 }}>زمان خروج: {new Date(trade.closedAt).toLocaleString("fa-IR")}</div>}
+                              <div style={{ color: "#a9b8d0", fontSize: 12, marginTop: 5 }}>
+                                {trade.status === "OPEN" ? "سود/زیان شناور: " : "سود/زیان نهایی: "}
+                                <strong style={{ color: Number(trade.status === "OPEN" ? trade.unrealizedPnl : trade.realizedPnl) >= 0 ? "#8de3c5" : "#ff9da8" }}>{trade.status === "OPEN" ? trade.unrealizedPnl ?? "—" : trade.realizedPnl ?? "—"}</strong>
+                              </div>
+                              {trade.status === "OPEN" && (
+                                <div style={{ display: "grid", gap: 8, marginTop: 9 }}>
+                                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                                    <label style={{ color: "#a9b8d0", fontSize: 11 }}>حد ضرر
+                                      <input inputMode="decimal" value={(protectionDrafts[trade.id]?.stopLoss ?? trade.stopLoss ?? "")} onChange={(event) => setProtectionDrafts((current) => ({ ...current, [trade.id]: { stopLoss: event.target.value, takeProfit: current[trade.id]?.takeProfit ?? trade.takeProfit ?? "" } }))} style={{ ...inputStyle, padding: "8px 9px" }} />
+                                    </label>
+                                    <label style={{ color: "#a9b8d0", fontSize: 11 }}>حد سود
+                                      <input inputMode="decimal" value={(protectionDrafts[trade.id]?.takeProfit ?? trade.takeProfit ?? "")} onChange={(event) => setProtectionDrafts((current) => ({ ...current, [trade.id]: { stopLoss: current[trade.id]?.stopLoss ?? trade.stopLoss ?? "", takeProfit: event.target.value } }))} style={{ ...inputStyle, padding: "8px 9px" }} />
+                                    </label>
+                                  </div>
+                                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                                    <button type="button" onClick={() => saveTradeProtection(trade)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#28518b", padding: "7px 11px" }}>ذخیره SL/TP</button>
+                                    {closeConfirmTradeId === trade.id ? (
+                                      <>
+                                        <span style={{ color: "#ffb4bd", fontSize: 11, alignSelf: "center" }}>خروج در قیمت بسته‌شدن آخرین کندل آشکارشده ثبت می‌شود. تأیید می‌کنید؟</span>
+                                        <button type="button" onClick={() => closeTrade(trade.id)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#a52f43", padding: "7px 11px" }}>تأیید بستن</button>
+                                        <button type="button" onClick={() => setCloseConfirmTradeId(null)} disabled={busy} style={{ ...buttonStyle, background: "#34435e", padding: "7px 11px" }}>انصراف</button>
+                                      </>
+                                    ) : (
+                                      <button type="button" onClick={() => setCloseConfirmTradeId(trade.id)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#8b3947", padding: "7px 11px" }}>بستن موقعیت</button>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               </>
