@@ -84,6 +84,20 @@ export default function CandlestickChart({
     return candles.slice(start, end);
   }, [candles, visibleCount, offset]);
 
+  function nearestVisibleIndex(time: string) {
+    if (!visible.length) return -1;
+    const target = new Date(time).getTime();
+    const first = new Date(visible[0].time).getTime();
+    const last = new Date(visible[visible.length - 1].time).getTime();
+    if (!Number.isFinite(target) || target < first || target > last) return -1;
+    let bestIndex = -1, bestDistance = Infinity;
+    visible.forEach((candle, index) => {
+      const distance = Math.abs(new Date(candle.time).getTime() - target);
+      if (distance < bestDistance) { bestDistance = distance; bestIndex = index; }
+    });
+    return bestIndex;
+  }
+
   useEffect(() => {
     if (!wrapRef.current) return;
     const observer = new ResizeObserver((entries) => {
@@ -177,8 +191,8 @@ export default function CandlestickChart({
       ctx.fillStyle = "#07111f"; ctx.font = "bold 10px sans-serif"; ctx.fillText(label + " " + price.toFixed(5), plotRight + 6, py + 3);
     };
     drawings.forEach((drawing) => {
-      const startIndex = visible.findIndex((candle) => candle.time === drawing.start.time);
-      const endIndex = visible.findIndex((candle) => candle.time === drawing.end.time);
+      const startIndex = nearestVisibleIndex(drawing.start.time);
+      const endIndex = nearestVisibleIndex(drawing.end.time);
       if (drawing.kind === "trendline" && startIndex >= 0 && endIndex >= 0) {
         const x1 = left + slot * (startIndex + 0.5), x2 = left + slot * (endIndex + 0.5);
         ctx.strokeStyle = drawing.id === selectedDrawingId ? "#ffffff" : "#e7bd65"; ctx.lineWidth = drawing.id === selectedDrawingId ? 3 : 1.8; ctx.setLineDash([]);
@@ -193,8 +207,8 @@ export default function CandlestickChart({
     });
 
     if (measurement) {
-      const a = visible.findIndex((candle) => candle.time === measurement.start.time);
-      const b = visible.findIndex((candle) => candle.time === measurement.end.time);
+      const a = nearestVisibleIndex(measurement.start.time);
+      const b = nearestVisibleIndex(measurement.end.time);
       if (a >= 0 && b >= 0) {
         const x1 = left + slot * (a + 0.5), x2 = left + slot * (b + 0.5);
         const y1 = y(measurement.start.price), y2 = y(measurement.end.price);
@@ -298,8 +312,8 @@ export default function CandlestickChart({
       let distance=Infinity, handle:"start"|"end"|"horizontal"|"body"="horizontal";
       if (drawing.kind==="horizontal-line") distance=Math.abs(py-priceY(drawing.start.price));
       else {
-        const a=visible.findIndex((candle)=>candle.time===drawing.start.time);
-        const b=visible.findIndex((candle)=>candle.time===drawing.end.time);
+        const a=nearestVisibleIndex(drawing.start.time);
+        const b=nearestVisibleIndex(drawing.end.time);
         if(a>=0&&b>=0) {
           const x1=left+slot*(a+0.5), y1=priceY(drawing.start.price), x2=left+slot*(b+0.5), y2=priceY(drawing.end.price);
           const startDistance=Math.hypot(px-x1,py-y1), endDistance=Math.hypot(px-x2,py-y2);
