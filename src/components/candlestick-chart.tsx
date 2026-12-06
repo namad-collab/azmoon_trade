@@ -192,7 +192,7 @@ export default function CandlestickChart({
       const price = max - ((crosshair.y - top) / plotH) * range;
       ctx.fillStyle = "#dce7f8"; ctx.fillText(price.toFixed(5), plotRight + 8, crosshair.y - 5);
     }
-  }, [visible, renderedTrades, size, stopLoss, takeProfit, side, entry, crosshair]);
+  }, [visible, renderedTrades, drawings, size, stopLoss, takeProfit, side, entry, crosshair]);
 
   function priceAt(clientY: number) {
     const rect = canvasRef.current?.getBoundingClientRect();
