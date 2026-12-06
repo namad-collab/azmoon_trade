@@ -9,7 +9,7 @@ import { getRiskDayKey } from "@/lib/risk-day.js";
 import { calculateAccountSnapshot } from "@/lib/simulation-engine.js";
 import { evaluateChallengeRisk } from "@/lib/risk-math.js";
 import { calculateTradePnl } from "@/lib/trade-math.js";
-import { normalizePriceForHiddenScale } from "@/lib/price-display.js";
+import { normalizePriceForHiddenScale, denormalizePriceFromHiddenScale } from "@/lib/price-display.js";
 import { validateProtectiveOrderLevels } from "@/lib/protective-orders.js";
 
 const schema = z.object({
@@ -85,8 +85,21 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         markPrice: mark.close.toString(),
       });
 
-      const stopLoss = parsed.data.stopLoss ?? null;
-      const takeProfit = parsed.data.takeProfit ?? null;
+      let referencePrice: string | null = null;
+      if (challenge.hidePriceScale) {
+        const reference = await tx.challengeReplayCandle.findUnique({
+          where: { challengeId_timeframe_sequence: { challengeId: challenge.id, timeframe: account.replayTimeframe!, sequence: 0 } },
+          select: { close: true },
+        });
+        if (!reference) return { error: "مبنای نمایش قیمت در دسترس نیست.", status: 409 as const };
+        referencePrice = reference.close.toString();
+      }
+      const stopLoss = parsed.data.stopLoss == null ? null : referencePrice
+        ? denormalizePriceFromHiddenScale(parsed.data.stopLoss, referencePrice)
+        : parsed.data.stopLoss;
+      const takeProfit = parsed.data.takeProfit == null ? null : referencePrice
+        ? denormalizePriceFromHiddenScale(parsed.data.takeProfit, referencePrice)
+        : parsed.data.takeProfit;
       let quantity = parsed.data.quantity ?? "1";
       if (parsed.data.riskPercent) {
         if (!stopLoss) return { error: "برای محاسبه حجم بر اساس درصد اکوییتی، حد ضرر لازم است.", status: 400 as const };
@@ -130,15 +143,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         return { error: "وضعیت فعلی حساب اجازهٔ گشودن موقعیت جدید را نمی‌دهد؛ کندل بعدی وضعیت آزمون را نهایی می‌کند.", status: 409 as const };
       }
 
-      let displayEntryPrice = mark.close.toString();
-      if (challenge.hidePriceScale) {
-        const reference = await tx.challengeReplayCandle.findUnique({
-          where: { challengeId_timeframe_sequence: { challengeId: challenge.id, timeframe: account.replayTimeframe!, sequence: 0 } },
-          select: { close: true },
-        });
-        if (!reference) return { error: "مبنای نمایش قیمت در دسترس نیست.", status: 409 as const };
-        displayEntryPrice = normalizePriceForHiddenScale(mark.close.toString(), reference.close.toString());
-      }
+      const displayEntryPrice = referencePrice
+        ? normalizePriceForHiddenScale(mark.close.toString(), referencePrice)
+        : mark.close.toString();
 
       const entryPrice = mark.close.toString();
       try {
