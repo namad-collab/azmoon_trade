@@ -697,7 +697,7 @@ export default function Home() {
                       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 520 }}>
                         <thead><tr>{["زمان","بازشدن","بیشینه","کمینه","بسته‌شدن"].map((label) => <th key={label} style={{ textAlign: "right", padding: 9, color: "#91a1bb", borderBottom: "1px solid #293953" }}>{label}</th>)}</tr></thead>
                         <tbody>
-                          {[...candles].reverse().map((candle, index) => (
+                          {candles.slice(-100).reverse().map((candle, index) => (
                             <tr key={candle.time + index}>
                               <td style={{ padding: 9, borderBottom: "1px solid #1d2a40" }}>{new Date(candle.time).toLocaleString("fa-IR")}</td>
                               <td style={{ padding: 9 }}>{candle.open}</td>
