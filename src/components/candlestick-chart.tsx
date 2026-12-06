@@ -27,6 +27,7 @@ export default function CandlestickChart({
   const wrapRef = useRef<HTMLDivElement>(null);
   const [tool, setTool] = useState<DrawTool>("cursor");
   const [drawings, setDrawings] = useState<ChartDrawing[]>([]);
+  const [selectedDrawingId, setSelectedDrawingId] = useState<string | null>(null);
   const [drawingAnchor, setDrawingAnchor] = useState<{ time: string; price: number } | null>(null);
   const loadedDrawingScope = useRef<string | null>(null);
   const skipDrawingSave = useRef(false);
@@ -151,10 +152,10 @@ export default function CandlestickChart({
       const endIndex = visible.findIndex((candle) => candle.time === drawing.end.time);
       if (drawing.kind === "trendline" && startIndex >= 0 && endIndex >= 0) {
         const x1 = left + slot * (startIndex + 0.5), x2 = left + slot * (endIndex + 0.5);
-        ctx.strokeStyle = "#e7bd65"; ctx.lineWidth = 1.8; ctx.setLineDash([]);
+        ctx.strokeStyle = drawing.id === selectedDrawingId ? "#ffffff" : "#e7bd65"; ctx.lineWidth = drawing.id === selectedDrawingId ? 3 : 1.8; ctx.setLineDash([]);
         ctx.beginPath(); ctx.moveTo(x1, y(drawing.start.price)); ctx.lineTo(x2, y(drawing.end.price)); ctx.stroke();
       } else if (drawing.kind === "horizontal-line" && drawing.start.price >= min && drawing.start.price <= max) {
-        const py = y(drawing.start.price); ctx.strokeStyle = "#b79cff"; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+        const py = y(drawing.start.price); ctx.strokeStyle = drawing.id === selectedDrawingId ? "#ffffff" : "#b79cff"; ctx.lineWidth = drawing.id === selectedDrawingId ? 3 : 1.5; ctx.setLineDash([5, 4]);
         ctx.beginPath(); ctx.moveTo(left, py); ctx.lineTo(plotRight, py); ctx.stroke(); ctx.setLineDash([]);
         ctx.fillStyle = "#b79cff"; ctx.font = "bold 10px sans-serif"; ctx.fillText("سطح " + drawing.start.price.toFixed(5), plotRight + 6, py - 4);
       }
@@ -192,7 +193,7 @@ export default function CandlestickChart({
       const price = max - ((crosshair.y - top) / plotH) * range;
       ctx.fillStyle = "#dce7f8"; ctx.fillText(price.toFixed(5), plotRight + 8, crosshair.y - 5);
     }
-  }, [visible, renderedTrades, drawings, size, stopLoss, takeProfit, side, entry, crosshair]);
+  }, [visible, renderedTrades, drawings, selectedDrawingId, size, stopLoss, takeProfit, side, entry, crosshair]);
 
   function priceAt(clientY: number) {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -218,8 +219,49 @@ export default function CandlestickChart({
     return visible[index]?.time ?? null;
   }
 
+  function drawingAt(clientX: number, clientY: number) {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect || !visible.length || !drawings.length) return null;
+    const left = 12, right = 92, top = 18, bottom = 54, volumeH = 64;
+    const plotRight = size.width - right, plotBottom = size.height - bottom - volumeH;
+    const values = [
+      ...visible.flatMap((c) => [Number(c.high), Number(c.low)]),
+      ...renderedTrades.flatMap((t) => [Number(t.entryPrice), t.stopLoss ? Number(t.stopLoss) : NaN, t.takeProfit ? Number(t.takeProfit) : NaN]),
+      Number(stopLoss), Number(takeProfit),
+    ].filter((v) => Number.isFinite(v) && v > 0);
+    if (!values.length) return null;
+    let min = Math.min(...values), max = Math.max(...values);
+    const pad = (max - min || max * 0.002 || 1) * 0.08;
+    min = Math.max(Number.MIN_VALUE, min - pad); max += pad;
+    const px = (clientX - rect.left) * (size.width / rect.width);
+    const py = (clientY - rect.top) * (size.height / rect.height);
+    if (px < left || px > plotRight || py < top || py > plotBottom) return null;
+    const priceY = (price: number) => top + (max - price) / (max - min) * (plotBottom - top);
+    const slot = (plotRight - left) / visible.length;
+    const segmentDistance = (x:number,y:number,x1:number,y1:number,x2:number,y2:number) => {
+      const dx=x2-x1,dy=y2-y1,l=dx*dx+dy*dy;
+      const t=l?Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/l)):0;
+      return Math.hypot(x-(x1+t*dx),y-(y1+t*dy));
+    };
+    let best: {id:string;distance:number}|null=null;
+    for (const drawing of drawings) {
+      let distance=Infinity;
+      if (drawing.kind==="horizontal-line") distance=Math.abs(py-priceY(drawing.start.price));
+      else {
+        const a=visible.findIndex((candle)=>candle.time===drawing.start.time);
+        const b=visible.findIndex((candle)=>candle.time===drawing.end.time);
+        if(a>=0&&b>=0) distance=segmentDistance(px,py,left+slot*(a+0.5),priceY(drawing.start.price),left+slot*(b+0.5),priceY(drawing.end.price));
+      }
+      if(distance<=9&&(!best||distance<best.distance)) best={id:drawing.id,distance};
+    }
+    return best?.id??null;
+  }
+
   function handlePointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
     if (tool === "cursor") {
+      const hitDrawing = drawingAt(event.clientX, event.clientY);
+      setSelectedDrawingId(hitDrawing);
+      if (hitDrawing) { event.currentTarget.setPointerCapture(event.pointerId); return; }
       const currentPrice = priceAt(event.clientY);
       const nearbyPrice = priceAt(event.clientY + 10);
       const tolerance = currentPrice !== null && nearbyPrice !== null ? Math.abs(currentPrice - nearbyPrice) * 1.5 : 0;
@@ -320,7 +362,8 @@ export default function CandlestickChart({
           ] as [DrawTool, string][]).map(([value, label]) => (
             <button key={value} type="button" onClick={() => { setTool(value); setRrFirst(null); }} style={{ background: tool === value ? "#28518b" : "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "6px 9px", cursor: "pointer", fontSize: 11 }}>{label}</button>
           ))}
-          <button type="button" onClick={() => { setDrawings([]); setDrawingAnchor(null); }} style={{ background: "#3a2630", color: "#ffd6dc", border: "1px solid #69404c", borderRadius: 7, padding: "6px 9px", cursor: "pointer", fontSize: 11 }}>پاک‌کردن رسم‌ها</button>
+          <button type="button" disabled={!selectedDrawingId} onClick={() => { setDrawings((items) => items.filter((item) => item.id !== selectedDrawingId)); setSelectedDrawingId(null); }} style={{ background: selectedDrawingId ? "#3a2630" : "#202a38", color: selectedDrawingId ? "#ffd6dc" : "#71839f", border: "1px solid #69404c", borderRadius: 7, padding: "6px 9px", cursor: selectedDrawingId ? "pointer" : "not-allowed", fontSize: 11 }}>حذف رسم انتخاب‌شده</button>
+          <button type="button" onClick={() => { setDrawings([]); setSelectedDrawingId(null); setDrawingAnchor(null); }} style={{ background: "#3a2630", color: "#ffd6dc", border: "1px solid #69404c", borderRadius: 7, padding: "6px 9px", cursor: "pointer", fontSize: 11 }}>پاک‌کردن رسم‌ها</button>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <button type="button" onClick={() => setVisibleCount(v => Math.min(250, v + 10))} style={{ background: "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "5px 9px" }}>−</button>
