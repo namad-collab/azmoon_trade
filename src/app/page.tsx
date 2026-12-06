@@ -363,7 +363,13 @@ export default function Home() {
       const entry = Number(candles[candles.length - 1]?.close);
       let resolvedStop = stopLoss.trim();
       let resolvedTarget = takeProfit.trim();
-      if (!resolvedStop && candles.length) resolvedStop = side === "LONG" ? candles[candles.length - 1].low : candles[candles.length - 1].high;
+      if (!resolvedStop && candles.length) {
+        const last = candles[candles.length - 1];
+        const candidate = Number(side === "LONG" ? last.low : last.high);
+        const distance = Math.abs(entry - candidate);
+        const fallbackDistance = Math.abs(Number(last.high) - Number(last.low));
+        resolvedStop = (distance > 0 ? candidate : entry + (side === "LONG" ? -1 : 1) * fallbackDistance).toFixed(5);
+      }
       if (!resolvedTarget && resolvedStop && Number.isFinite(entry)) {
         const distance = Math.abs(entry - Number(resolvedStop));
         if (distance > 0) resolvedTarget = (entry + (side === "LONG" ? 2 : -2) * distance).toFixed(5);
