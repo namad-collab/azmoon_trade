@@ -47,12 +47,15 @@ export async function POST(request: NextRequest) {
   if (!file.name.toLowerCase().endsWith(".csv")) {
     return NextResponse.json({ error: "فقط فایل با پسوند CSV پذیرفته می‌شود." }, { status: 400 });
   }
-  if (file.size === 0 || file.size > MAX_UPLOAD_BYTES) {
-    return NextResponse.json({ error: "فایل خالی است یا از سقف ۲۰ مگابایت بزرگ‌تر است." }, { status: 413 });
+  if (file.size === 0) {
+    return NextResponse.json({ error: "فایل CSV خالی است." }, { status: 400 });
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return NextResponse.json({ error: "حجم فایل از سقف ۲۰ مگابایت بیشتر است." }, { status: 413 });
   }
 
   const { challengeId, timeframe } = parsedRequest.data;
-  let rows;
+  let rows: ReturnType<typeof parseReplayCsv>;
   try {
     rows = parseReplayCsv(await file.text(), { timeframe });
   } catch (error) {
