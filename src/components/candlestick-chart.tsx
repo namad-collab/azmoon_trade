@@ -271,7 +271,7 @@ export default function CandlestickChart({
       setSelectedDrawingId(hitDrawing?.id ?? null);
       if (hitDrawing) {
         const drawing = drawings.find((item) => item.id === hitDrawing.id);
-        if (drawing) drag.current = { kind: "drawing", drawingId: drawing.id, handle: hitDrawing.handle, initialStart: drawing.start, initialEnd: drawing.end };
+        if (drawing && hitDrawing.handle !== "body") drag.current = { kind: "drawing", drawingId: drawing.id, handle: hitDrawing.handle, initialStart: drawing.start, initialEnd: drawing.end };
         event.currentTarget.setPointerCapture(event.pointerId);
         return;
       }
