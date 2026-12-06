@@ -243,6 +243,25 @@ export default function Home() {
     return () => window.clearTimeout(timer);
   }, [isPlaying, accountId, account?.status, busy, candles.length, replaySpeed]);
 
+  useEffect(() => {
+    function handleReplayKeys(event: KeyboardEvent) {
+      const target = event.target;
+      if (target instanceof HTMLElement && (
+        target.isContentEditable ||
+        target.closest("input, textarea, select, button, [role='button']")
+      )) return;
+      if (event.code === "Space" && account?.status === "ACTIVE") {
+        event.preventDefault();
+        setIsPlaying((current) => !current);
+      } else if (event.code === "ArrowRight" && account?.status === "ACTIVE" && !isPlaying && !busy) {
+        event.preventDefault();
+        void advanceReplay();
+      }
+    }
+    window.addEventListener("keydown", handleReplayKeys);
+    return () => window.removeEventListener("keydown", handleReplayKeys);
+  }, [account?.status, isPlaying, busy, accountId]);
+
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -637,6 +656,12 @@ export default function Home() {
                 </div>
 
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 16 }}>
+                  <span style={{ color: "#91a1bb", fontSize: 12, background: "#0b1324", border: "1px solid #293b56", borderRadius: 8, padding: "8px 10px" }}>
+                    {candles.length ? "زمان کندل جاری: " + new Date(candles[candles.length - 1].time).toLocaleString("fa-IR") : "Replay هنوز شروع نشده"}
+                  </span>
+                  <span style={{ color: isPlaying ? "#69d9b2" : "#91a1bb", fontSize: 12 }}>
+                    {isPlaying ? "● در حال پخش" : "Ⅱ متوقف"}
+                  </span>
                   <button onClick={advanceReplay} disabled={busy || isPlaying || account?.status !== "ACTIVE"} style={buttonStyle}>یک کندل جلو</button>
                   <button onClick={() => setIsPlaying((value) => !value)} disabled={account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: isPlaying ? "#8b3947" : "#16866b" }}>{isPlaying ? "توقف Replay" : "پخش Replay"}</button>
                   <label style={{ color: "#a9b8d0", fontSize: 12 }}>سرعت
@@ -649,6 +674,7 @@ export default function Home() {
                     </select>
                   </label>
                   <button onClick={finalizeAccount} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#72512a" }}>نهایی‌سازی آزمون</button>
+                  <span style={{ color: "#71839f", fontSize: 11 }}>میانبرها: Space پخش/توقف · → یک کندل جلو</span>
                   {display && <span style={{ color: "#91a1bb", alignSelf: "center", fontSize: 13 }}>{display.symbol ?? "نماد مخفی"} / {display.timeframe ?? "تایم‌فریم مخفی"}{display.priceScaleHidden ? " / شاخص نسبی قیمت (مبنا ۱۰۰)" : ""}</span>}
                 </div>
 
