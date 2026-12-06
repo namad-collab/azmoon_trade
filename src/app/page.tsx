@@ -690,7 +690,7 @@ export default function Home() {
 
                 <div style={{ marginTop: 18 }}>
                   <h3>نمودار کندل</h3>
-                  <CandlestickChart candles={candles} drawingScope={account?.id && account.challengeId ? `${account.id}:${account.challengeId}:${display?.timeframe ?? "hidden"}` : undefined} trades={trades.filter((trade) => trade.status === "OPEN")} side={side} stopLoss={stopLoss} takeProfit={takeProfit} onSetStopLoss={setStopLoss} onSetTakeProfit={setTakeProfit} onUpdateTradeProtection={updateTradeProtection} priceScaleHidden={Boolean(display?.priceScaleHidden)} />
+                  <CandlestickChart candles={candles} drawingScope={account?.id && account.challengeId ? `${account.id}:${account.challengeId}:${display?.timeframe ?? "hidden"}` : undefined} trades={trades.filter((trade) => trade.status === "OPEN").map((trade) => ({ ...trade, unrealizedPnl: trade.unrealizedPnl }))} side={side} stopLoss={stopLoss} takeProfit={takeProfit} onSetStopLoss={setStopLoss} onSetTakeProfit={setTakeProfit} onUpdateTradeProtection={updateTradeProtection} priceScaleHidden={Boolean(display?.priceScaleHidden)} />
                   <h3 style={{ marginTop: 18 }}>جدول کندل‌های اخیر</h3>
                   {candles.length === 0 ? <p style={{ color: "#91a1bb" }}>برای مشاهدهٔ داده‌ها، کندل بعدی را دریافت کنید.</p> : (
                     <div style={{ overflowX: "auto" }}>
