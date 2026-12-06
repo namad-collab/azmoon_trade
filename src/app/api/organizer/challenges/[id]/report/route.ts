@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 function csvCell(value: unknown) {
   const raw = value === null || value === undefined ? "" : String(value);
-  const safe = /^[\\s]*[=+@-]/.test(raw) ? "'" + raw : raw;
+  const safe = /^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
   return '"' + safe.replace(/"/g, '""') + '"';
 }
 
@@ -53,6 +53,7 @@ export async function GET(
           select: {
             id: true,
             status: true,
+            createdAt: true,
             initialBalance: true,
             balance: true,
             equity: true,
