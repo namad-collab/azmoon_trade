@@ -23,6 +23,8 @@ type ReportParticipant = {
   winRatePct: string;
   violationCount: number;
   violationSummary: string;
+  violations: Array<{ rule: string; at: string }>;
+  equityCurve: Array<{ at: string; equity: string; drawdown: string }>;
 };
 type Report = {
   challenge: { id: string; title: string; status: string };
@@ -46,6 +48,8 @@ export default function OrganizerReports() {
   const [report, setReport] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [violationFilter, setViolationFilter] = useState<"ALL" | "WITH_VIOLATIONS">("ALL");
+  const [equityParticipant, setEquityParticipant] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -63,6 +67,8 @@ export default function OrganizerReports() {
     try {
       const data = await getJson<Report>("/api/organizer/challenges/" + id + "/report");
       setReport(data);
+      setViolationFilter("ALL");
+      setEquityParticipant(data.participants[0]?.email ?? "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "دریافت گزارش انجام نشد.");
     } finally {
@@ -89,6 +95,7 @@ export default function OrganizerReports() {
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <button type="button" disabled={busy} onClick={() => openReport(item.id)} style={button}>مشاهده گزارش</button>
                 <a href={"/api/organizer/challenges/" + item.id + "/report?format=csv"} style={button}>خروجی CSV</a>
+                <a href={"/api/organizer/challenges/" + item.id + "/report?format=violations"} style={{ ...button, background: "#72512a" }}>گزارش تخلفات CSV</a>
               </div>
             </div>
           ))}
@@ -118,7 +125,7 @@ export default function OrganizerReports() {
                 {["رتبه","شرکت‌کننده","وضعیت","بازده٪","سود/زیان بسته","افت سرمایه","تعداد معاملات","نرخ برد٪","تخلف ثبت‌شده"].map((label) => <th key={label} style={{ padding: 9, borderBottom: "1px solid #34435e" }}>{label}</th>)}
               </tr></thead>
               <tbody>
-                {report.participants.map((item) => (
+                {report.participants.filter((item) => violationFilter === "ALL" || item.violationCount > 0).map((item) => (
                   <tr key={item.email} style={{ borderBottom: "1px solid #25324b" }}>
                     <td style={{ padding: 9 }}>{item.rank.toLocaleString("fa-IR")}</td>
                     <td style={{ padding: 9 }}>{item.displayName}<div style={{ color: "#91a1bb", fontSize: 10 }}>{item.email}</div></td>
