@@ -165,7 +165,7 @@ export default function ManagementPanel({
         hidePriceScale,
       };
       await send("/api/challenges", { method: "POST", body: JSON.stringify(payload) });
-      onNotice("آزمون ایجاد شد و برای بررسی مدیر ارسال گردید. برای انتشار، ابتدا دادهٔ تاریخی را با ابزار ورود محلی بارگذاری کنید.");
+      onNotice("آزمون ایجاد شد و برای بررسی مدیر ارسال گردید. برای انتشار، ابتدا از بخش «دیتاست تاریخی» در صف بررسی مدیر، فایل CSV هر تایم‌فریم را بارگذاری کنید.");
       setTitle("");
       setDescription("");
       if (user.role === "ADMIN") await loadAdminQueues();
