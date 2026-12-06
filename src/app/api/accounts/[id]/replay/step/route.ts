@@ -66,7 +66,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
       const openTrades = await tx.trade.findMany({
         where: { accountId: account.id, status: "OPEN" },
-        select: { id: true, side: true, entryPrice: true, quantity: true },
+        select: { id: true, side: true, entryPrice: true, quantity: true, stopLoss: true, takeProfit: true },
       });
 
       // Reconstruct the equity immediately before this candle from the previous
@@ -97,9 +97,53 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         actorUserId: user.id,
       });
 
+      // Evaluate protective orders against the newly revealed candle range.
+      // If both SL and TP are touched by one OHLC candle, choose SL first:
+      // intrabar path is unknown, so the simulator resolves ambiguity conservatively.
+      let realizedOnThisCandle = BigInt(0);
+      const remainingOpenTrades: typeof openTrades = [];
+      const triggeredOrders: Array<{ tradeId: string; reason: "STOP_LOSS" | "TAKE_PROFIT"; exitPrice: string; realizedPnl: string }> = [];
+      for (const trade of openTrades) {
+        const stop = trade.stopLoss?.toString() ?? null;
+        const target = trade.takeProfit?.toString() ?? null;
+        const stopHit = stop !== null && (trade.side === "LONG"
+          ? candle.low.lessThanOrEqualTo(stop)
+          : candle.high.greaterThanOrEqualTo(stop));
+        const targetHit = target !== null && (trade.side === "LONG"
+          ? candle.high.greaterThanOrEqualTo(target)
+          : candle.low.lessThanOrEqualTo(target));
+        const reason = stopHit ? "STOP_LOSS" : targetHit ? "TAKE_PROFIT" : null;
+        if (!reason) {
+          remainingOpenTrades.push(trade);
+          continue;
+        }
+        const exitPrice = reason === "STOP_LOSS" ? stop! : target!;
+        const realizedPnl = calculateTradePnl({
+          side: trade.side,
+          entryPrice: trade.entryPrice.toString(),
+          markPrice: exitPrice,
+          quantity: trade.quantity.toString(),
+        });
+        realizedOnThisCandle += moneyToCents(realizedPnl);
+        await tx.trade.update({
+          where: { id: trade.id },
+          data: { status: "CLOSED", exitPrice, realizedPnl, closedAt: now },
+        });
+        await tx.tradeEvent.create({
+          data: {
+            tradeId: trade.id,
+            actorUserId: user.id,
+            eventType: reason,
+            payload: { exitPrice, realizedPnl, candleSequence: account.replayCursor, candleTime: candle.openedAt.toISOString(), ambiguousIntrabarResolution: stopHit && targetHit ? "STOP_LOSS_FIRST" : null },
+          },
+        });
+        triggeredOrders.push({ tradeId: trade.id, reason, exitPrice, realizedPnl });
+      }
+
+      const balanceAfterOrders = centsToMoney(moneyToCents(account.balance.toString()) + realizedOnThisCandle);
       const snapshot = calculateAccountSnapshot({
-        balance: account.balance.toString(),
-        openTrades: openTrades.map((trade) => ({ ...trade, entryPrice: trade.entryPrice.toString(), quantity: trade.quantity.toString() })),
+        balance: balanceAfterOrders,
+        openTrades: remainingOpenTrades.map((trade) => ({ ...trade, entryPrice: trade.entryPrice.toString(), quantity: trade.quantity.toString() })),
         markPrice: candle.close.toString(),
       });
       const risk = evaluateChallengeRisk({
@@ -112,7 +156,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         totalLossLimitPct: challenge.totalLossLimitPct.toString(),
         floatingRiskLimitPct: challenge.floatingRiskLimitPct?.toString() ?? null,
         maxOpenPositions: challenge.maxOpenPositions,
-        openPositions: openTrades.length,
+        openPositions: remainingOpenTrades.length,
       });
 
       const nextStatus = risk.status === "PASSED" ? "PASSED" : risk.status === "FAILED" ? "FAILED" : "ACTIVE";
@@ -121,9 +165,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
       // A terminal result liquidates every open simulated position at this
       // already-delivered candle close, so no position remains stranded.
-      if (nextStatus !== "ACTIVE" && openTrades.length > 0) {
+      if (nextStatus !== "ACTIVE" && remainingOpenTrades.length > 0) {
         let realizedTotal = BigInt(0);
-        for (const trade of openTrades) {
+        for (const trade of remainingOpenTrades) {
           const realizedPnl = calculateTradePnl({
             side: trade.side,
             entryPrice: trade.entryPrice.toString(),
@@ -149,7 +193,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
             },
           });
         }
-        finalBalance = centsToMoney(moneyToCents(account.balance.toString()) + realizedTotal);
+        finalBalance = centsToMoney(moneyToCents(snapshot.balance) + realizedTotal);
         finalEquity = finalBalance;
       }
 
@@ -191,7 +235,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           action: "REPLAY_CANDLE_ADVANCED",
           entityType: "Account",
           entityId: account.id,
-          metadata: { cursor: account.replayCursor, dayKey },
+          metadata: { cursor: account.replayCursor, dayKey, triggeredOrders },
         },
       });
 
@@ -216,6 +260,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           priceScaleHidden: challenge.hidePriceScale,
         },
         account: { balance: finalBalance, equity: finalEquity, status: nextStatus },
+        triggeredOrders,
         risk,
       };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
