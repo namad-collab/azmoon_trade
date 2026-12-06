@@ -33,7 +33,7 @@ export default function CandlestickChart({
   const drag = useRef<
     | { kind: "pan"; x: number; offset: number }
     | { kind: "level"; level: "sl" | "tp" }
-    | { kind: "trade-level"; tradeId: string; level: "sl" | "tp"; stopLoss: string | null; takeProfit: string | null }
+    | { kind: "trade-level"; tradeId: string; level: "sl" | "tp"; stopLoss: string | null; takeProfit: string | null; price: string }
     | null
   >(null);
   const renderedTrades = useMemo(() => trades.map((trade) => {
@@ -185,7 +185,7 @@ export default function CandlestickChart({
         .filter((item) => item.distance <= tolerance)
         .sort((a, b) => a.distance - b.distance)[0] ?? null;
       if (hitTradeLevel) {
-        drag.current = { kind: "trade-level", tradeId: hitTradeLevel.tradeId, level: hitTradeLevel.level, stopLoss: hitTradeLevel.stopLoss, takeProfit: hitTradeLevel.takeProfit };
+        drag.current = { kind: "trade-level", tradeId: hitTradeLevel.tradeId, level: hitTradeLevel.level, stopLoss: hitTradeLevel.stopLoss, takeProfit: hitTradeLevel.takeProfit, price: String(hitTradeLevel.price) };
       }
       const sl = Number(stopLoss), tp = Number(takeProfit);
       const slHit = !hitTradeLevel && Boolean(stopLoss) && currentPrice !== null && Math.abs(currentPrice - sl) <= tolerance;
@@ -195,7 +195,7 @@ export default function CandlestickChart({
           ? Math.abs(currentPrice! - sl) <= Math.abs(currentPrice! - tp) ? "sl" : "tp"
           : slHit ? "sl" : "tp";
         drag.current = { kind: "level", level };
-      } else {
+      } else if (!hitTradeLevel) {
         drag.current = { kind: "pan", x: event.clientX, offset };
       }
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -226,14 +226,17 @@ export default function CandlestickChart({
       }
     } else if (drag.current?.kind === "trade-level") {
       const price = priceAt(event.clientY);
-      if (price !== null && price > 0) setDraggedTradeLevel({ tradeId: drag.current.tradeId, level: drag.current.level, price: price.toFixed(5) });
+      if (price !== null && price > 0) {
+        drag.current.price = price.toFixed(5);
+        setDraggedTradeLevel({ tradeId: drag.current.tradeId, level: drag.current.level, price: drag.current.price });
+      }
     }
   }
 
   function handlePointerUp() {
     if (drag.current?.kind === "trade-level" && draggedTradeLevel?.tradeId === drag.current.tradeId) {
-      const nextStopLoss = drag.current.level === "sl" ? draggedTradeLevel.price : drag.current.stopLoss;
-      const nextTakeProfit = drag.current.level === "tp" ? draggedTradeLevel.price : drag.current.takeProfit;
+      const nextStopLoss = drag.current.level === "sl" ? drag.current.price : drag.current.stopLoss;
+      const nextTakeProfit = drag.current.level === "tp" ? drag.current.price : drag.current.takeProfit;
       onUpdateTradeProtection?.(drag.current.tradeId, nextStopLoss, nextTakeProfit);
     }
     drag.current = null;
