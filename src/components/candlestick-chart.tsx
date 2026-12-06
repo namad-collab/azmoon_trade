@@ -358,7 +358,7 @@ export default function CandlestickChart({
     if (drag.current?.kind === "drawing") {
       const price = priceAt(event.clientY);
       const time = candleTimeAt(event.clientX);
-      if (price !== null && price > 0 && drag.current.handle !== "body") {
+      if (price !== null && price > 0) {
         const active = drag.current;
         setDrawings((items) => items.map((item) => {
           if (item.id !== active.drawingId) return item;
