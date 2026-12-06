@@ -168,7 +168,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           tradeId: trade.id,
           actorUserId: user.id,
           eventType: "OPENED",
-          payload: { entryPrice: mark.close.toString(), quantity, side: parsed.data.side, stopLoss, takeProfit, riskPercent: parsed.data.riskPercent ?? null, execution: "LAST_VISIBLE_CANDLE_CLOSE" },
+          payload: { entryPrice: mark.close.toString(), quantity, side: parsed.data.side, stopLoss, takeProfit, riskPercent: parsed.data.riskPercent ?? null, candleTime: mark.openedAt.toISOString(), candleSequence: account.replayCursor - 1, execution: "LAST_VISIBLE_CANDLE_CLOSE" },
         },
       });
       await tx.auditLog.create({
