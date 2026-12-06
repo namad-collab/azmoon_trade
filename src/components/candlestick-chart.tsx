@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 
 type CandlePoint = { time: string; open: string; high: string; low: string; close: string; volume?: string | null };
 type TradeOverlay = { id: string; side: "LONG" | "SHORT"; entryPrice: string; stopLoss: string | null; takeProfit: string | null; quantity?: string };
-type DrawTool = "cursor" | "sl" | "tp" | "risk-reward" | "trendline" | "horizontal-line";
+type DrawTool = "cursor" | "sl" | "tp" | "risk-reward" | "trendline" | "horizontal-line" | "measure";
 type ChartDrawing = { id: string; kind: "trendline" | "horizontal-line"; start: { time: string; price: number }; end: { time: string; price: number } };
 
 const colors = { bg: "#0b1324", grid: "#23334c", text: "#91a1bb", up: "#20b88a", down: "#e45d6d", entry: "#6da8ff", sl: "#ef6878", tp: "#24c79a" };
@@ -29,6 +29,8 @@ export default function CandlestickChart({
   const [drawings, setDrawings] = useState<ChartDrawing[]>([]);
   const [selectedDrawingId, setSelectedDrawingId] = useState<string | null>(null);
   const [drawingAnchor, setDrawingAnchor] = useState<{ time: string; price: number } | null>(null);
+  const [measureAnchor, setMeasureAnchor] = useState<{ time: string; price: number } | null>(null);
+  const [measurement, setMeasurement] = useState<{ start: { time: string; price: number }; end: { time: string; price: number } } | null>(null);
   const loadedDrawingScope = useRef<string | null>(null);
   const skipDrawingSave = useRef(false);
   const [visibleCount, setVisibleCount] = useState(60);
@@ -164,6 +166,18 @@ export default function CandlestickChart({
       }
     });
 
+    if (measurement) {
+      const a = visible.findIndex((candle) => candle.time === measurement.start.time);
+      const b = visible.findIndex((candle) => candle.time === measurement.end.time);
+      if (a >= 0 && b >= 0) {
+        const x1 = left + slot * (a + 0.5), x2 = left + slot * (b + 0.5);
+        const y1 = y(measurement.start.price), y2 = y(measurement.end.price);
+        ctx.strokeStyle = "#f4d06f"; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = "#f4d06f"; ctx.beginPath(); ctx.arc(x1, y1, 4, 0, Math.PI * 2); ctx.arc(x2, y2, 4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
     renderedTrades.forEach(t => {
       line(Number(t.entryPrice), colors.entry, t.side);
       if (t.stopLoss) line(Number(t.stopLoss), colors.sl, "SL");
@@ -196,7 +210,7 @@ export default function CandlestickChart({
       const price = max - ((crosshair.y - top) / plotH) * range;
       ctx.fillStyle = "#dce7f8"; ctx.fillText(price.toFixed(5), plotRight + 8, crosshair.y - 5);
     }
-  }, [visible, renderedTrades, drawings, selectedDrawingId, size, stopLoss, takeProfit, side, entry, crosshair]);
+  }, [visible, renderedTrades, drawings, selectedDrawingId, measurement, size, stopLoss, takeProfit, side, entry, crosshair]);
 
   function priceAt(clientY: number) {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -305,6 +319,14 @@ export default function CandlestickChart({
     }
     const price = priceAt(event.clientY);
     if (price === null || price <= 0) return;
+    if (tool === "measure") {
+      const time = candleTimeAt(event.clientX);
+      if (!time) return;
+      const point = { time, price };
+      if (!measureAnchor) setMeasureAnchor(point);
+      else { setMeasurement({ start: measureAnchor, end: point }); setMeasureAnchor(null); setTool("cursor"); }
+      return;
+    }
     if (tool === "trendline" || tool === "horizontal-line") {
       const time = candleTimeAt(event.clientX);
       if (!time) return;
@@ -386,6 +408,7 @@ export default function CandlestickChart({
             ["risk-reward", "ریسک/بازده"],
             ["trendline", "خط روند"],
             ["horizontal-line", "خط افقی"],
+            ["measure", "اندازه‌گیری"],
           ] as [DrawTool, string][]).map(([value, label]) => (
             <button key={value} type="button" onClick={() => { setTool(value); setRrFirst(null); }} style={{ background: tool === value ? "#28518b" : "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "6px 9px", cursor: "pointer", fontSize: 11 }}>{label}</button>
           ))}
@@ -399,7 +422,8 @@ export default function CandlestickChart({
           <button type="button" onClick={() => { setOffset(0); setVisibleCount(60); }} style={{ background: "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "5px 9px", fontSize: 11 }}>آخرین قیمت</button>
         </div>
       </div>
-      {tool !== "cursor" && <div style={{ color: "#e6c27b", fontSize: 11, padding: "0 6px 6px" }}>{tool === "risk-reward" ? rrFirst === null ? "روی نمودار قیمت حد ضرر را انتخاب کنید؛ سپس قیمت حد سود را انتخاب کنید." : "اکنون قیمت حد سود را انتخاب کنید." : tool === "trendline" ? drawingAnchor ? "نقطهٔ دوم خط روند را انتخاب کنید." : "نقطهٔ اول خط روند را انتخاب کنید." : tool === "horizontal-line" ? "برای ثبت سطح افقی روی قیمت دلخواه کلیک کنید." : "روی نمودار کلیک کنید تا سطح انتخاب‌شده ثبت شود."}</div>}
+      {tool !== "cursor" && <div style={{ color: "#e6c27b", fontSize: 11, padding: "0 6px 6px" }}>{tool === "risk-reward" ? rrFirst === null ? "روی نمودار قیمت حد ضرر را انتخاب کنید؛ سپس قیمت حد سود را انتخاب کنید." : "اکنون قیمت حد سود را انتخاب کنید." : tool === "measure" ? measureAnchor ? "نقطهٔ دوم اندازه‌گیری را انتخاب کنید." : "نقطهٔ شروع اندازه‌گیری را انتخاب کنید." : tool === "trendline" ? drawingAnchor ? "نقطهٔ دوم خط روند را انتخاب کنید." : "نقطهٔ اول خط روند را انتخاب کنید." : tool === "horizontal-line" ? "برای ثبت سطح افقی روی قیمت دلخواه کلیک کنید." : "روی نمودار کلیک کنید تا سطح انتخاب‌شده ثبت شود."}</div>}
+      {measurement && (() => { const delta = measurement.end.price - measurement.start.price; const pct = measurement.start.price ? delta / measurement.start.price * 100 : 0; const a = new Date(measurement.start.time).getTime(), b = new Date(measurement.end.time).getTime(); const bars = visible.findIndex(c => c.time === measurement.end.time) - visible.findIndex(c => c.time === measurement.start.time); return <div style={{ color: "#f4d06f", fontSize: 11, padding: "0 6px 6px", direction: "rtl" }}>اندازه‌گیری: تغییر قیمت {delta >= 0 ? "+" : ""}{delta.toFixed(5)} ({pct >= 0 ? "+" : ""}{pct.toFixed(2)}٪) · اختلاف {Math.abs(bars)} کندل · فاصلهٔ زمانی {Math.abs(b - a) >= 3600000 ? (Math.abs(b - a) / 3600000).toFixed(2) + " ساعت" : (Math.abs(b - a) / 60000).toFixed(0) + " دقیقه"} <button type="button" onClick={() => setMeasurement(null)} style={{ marginInlineStart: 8, color: "#f4d06f", background: "transparent", border: 0, cursor: "pointer" }}>پاک‌کردن</button></div>; })()}
       <canvas ref={canvasRef} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={() => { setCrosshair(null); }} onWheel={(event) => { event.preventDefault(); setVisibleCount(v => Math.max(12, Math.min(250, v + (event.deltaY > 0 ? 5 : -5)))); }} style={{ display: "block", maxWidth: "100%", cursor: tool === "cursor" ? "crosshair" : "copy", touchAction: "none" }} aria-label="نمودار کندل تعاملی با ابزارهای رسم حد ضرر و حد سود" />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "center", color: colors.text, fontSize: 11, padding: "7px 0 3px" }}>
         <span style={{ color: colors.up }}>● صعودی</span><span style={{ color: colors.down }}>● نزولی</span><span style={{ color: colors.entry }}>━ ورود</span><span style={{ color: colors.sl }}>━ حد ضرر</span><span style={{ color: colors.tp }}>━ حد سود</span>
