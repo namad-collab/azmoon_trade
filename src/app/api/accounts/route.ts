@@ -23,6 +23,7 @@ export async function GET() {
       equity: account.equity.toString(),
       replayCursor: account.replayCursor,
       replayTimeframe: account.challenge?.hideTimeframe ? null : account.replayTimeframe,
+      replayTimeframe: account.challenge?.hideTimeframe ? null : account.replayTimeframe,
       updatedAt: account.updatedAt.toISOString(),
     })),
   });
