@@ -27,6 +27,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
     where: { accountId },
     orderBy: { openedAt: "desc" },
     take: 1000,
+    include: { events: { where: { eventType: "OPENED" }, orderBy: { createdAt: "asc" }, take: 1, select: { payload: true } } },
   });
 
   let markPrice: string | null = null;
@@ -58,6 +59,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
       equity: account.equity.toString(),
       initialBalance: account.initialBalance.toString(),
       replayCursor: account.replayCursor,
+      replayTimeframe: challenge.hideTimeframe ? null : account.replayTimeframe,
     },
     trades: trades.map((trade) => ({
       id: trade.id,
@@ -80,6 +82,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
       symbol: challenge.hideSymbol ? null : trade.symbol,
       timeframe: challenge.hideTimeframe ? null : trade.timeframe,
       openedAt: trade.openedAt.toISOString(),
+      openedCandleTime: typeof trade.events[0]?.payload === "object" && trade.events[0]?.payload !== null && "candleTime" in trade.events[0].payload && typeof trade.events[0].payload.candleTime === "string" ? trade.events[0].payload.candleTime : null,
       closedAt: trade.closedAt?.toISOString() ?? null,
     })),
   });
