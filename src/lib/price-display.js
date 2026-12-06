@@ -33,3 +33,14 @@ export function normalizeCandleForHiddenScale(candle, referencePrice) {
     close: normalizePriceForHiddenScale(candle.close, referencePrice),
   };
 }
+
+/** Convert a displayed relative index back to the absolute replay price. */
+export function denormalizePriceFromHiddenScale(displayPrice, referencePrice) {
+  const display = toScaledPrice(displayPrice, "displayPrice");
+  const reference = toScaledPrice(referencePrice, "referencePrice");
+  const absolute = (display * reference + (50n * SCALE)) / (100n * SCALE);
+  if (absolute <= 0n) throw new RangeError("denormalized price must be positive");
+  const whole = absolute / SCALE;
+  const fraction = (absolute % SCALE).toString().padStart(10, "0");
+  return whole.toString() + "." + fraction;
+}
