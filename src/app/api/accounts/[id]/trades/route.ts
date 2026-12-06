@@ -26,7 +26,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
   const trades = await prisma.trade.findMany({
     where: { accountId },
     orderBy: { openedAt: "desc" },
-    take: 200,
+    take: 1000,
   });
 
   let markPrice: string | null = null;
@@ -56,6 +56,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
       status: account.status,
       balance: account.balance.toString(),
       equity: account.equity.toString(),
+      initialBalance: account.initialBalance.toString(),
       replayCursor: account.replayCursor,
     },
     trades: trades.map((trade) => ({
