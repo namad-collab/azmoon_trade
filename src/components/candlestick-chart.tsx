@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 type CandlePoint = { time: string; open: string; high: string; low: string; close: string; volume?: string | null };
-type TradeOverlay = { id: string; side: "LONG" | "SHORT"; entryPrice: string; stopLoss: string | null; takeProfit: string | null; quantity?: string; unrealizedPnl?: string | null };
+type TradeOverlay = { id: string; side: "LONG" | "SHORT"; entryPrice: string; stopLoss: string | null; takeProfit: string | null; quantity?: string; unrealizedPnl?: string | null; openedAt?: string };
 type DrawTool = "cursor" | "sl" | "tp" | "risk-reward" | "trendline" | "horizontal-line" | "measure";
 type ChartDrawing = { id: string; kind: "trendline" | "horizontal-line"; start: { time: string; price: number }; end: { time: string; price: number } };
 
@@ -24,6 +24,7 @@ function getPriceBounds(values: number[], zoom: number) {
 export default function CandlestickChart({
   candles, trades = [], side = "LONG", stopLoss = "", takeProfit = "",
   onSetStopLoss, onSetTakeProfit, onUpdateTradeProtection, drawingScope, priceScaleHidden = false,
+  replayDisabled = false, isPlaying = false, onReplayStep, onReplayToggle, onOpenPosition,
 }: {
   candles: CandlePoint[];
   trades?: TradeOverlay[];
@@ -35,6 +36,11 @@ export default function CandlestickChart({
   onUpdateTradeProtection?: (tradeId: string, stopLoss: string | null, takeProfit: string | null) => void;
   drawingScope?: string;
   priceScaleHidden?: boolean;
+  replayDisabled?: boolean;
+  isPlaying?: boolean;
+  onReplayStep?: () => void;
+  onReplayToggle?: () => void;
+  onOpenPosition?: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -48,6 +54,8 @@ export default function CandlestickChart({
   const skipDrawingSave = useRef(false);
   const [visibleCount, setVisibleCount] = useState(60);
   const [priceZoom, setPriceZoom] = useState(1);
+  const [priceShift, setPriceShift] = useState(0);
+  const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [offset, setOffset] = useState(0);
   const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
   const [hoveredCandleTime, setHoveredCandleTime] = useState<string | null>(null);
@@ -56,6 +64,7 @@ export default function CandlestickChart({
   const [size, setSize] = useState({ width: 900, height: 460 });
   const drag = useRef<
     | { kind: "pan"; x: number; offset: number }
+    | { kind: "price-axis"; y: number; shift: number; range: number; plotHeight: number }
     | { kind: "level"; level: "sl" | "tp" }
     | { kind: "trade-level"; tradeId: string; level: "sl" | "tp"; stopLoss: string | null; takeProfit: string | null; price: string }
     | { kind: "drawing"; drawingId: string; handle: "start" | "end" | "horizontal"; initialStart: ChartDrawing["start"]; initialEnd: ChartDrawing["end"] }
@@ -121,8 +130,8 @@ export default function CandlestickChart({
     if (!ctx) return;
     ctx.scale(dpr, dpr);
     const w = size.width, h = size.height;
-    const left = 12, right = 92, top = 18, bottom = 54, volumeH = 64;
-    const plotRight = w - right, plotBottom = h - bottom - volumeH;
+    const left = 12, right = 92, top = 18, bottom = 40;
+    const plotRight = w - right, plotBottom = h - bottom;
     const plotW = plotRight - left, plotH = plotBottom - top;
     ctx.fillStyle = colors.bg; ctx.fillRect(0, 0, w, h);
     if (!visible.length) {
@@ -135,10 +144,10 @@ export default function CandlestickChart({
     const preview = [Number(stopLoss), Number(takeProfit)].filter(v => Number.isFinite(v) && v > 0);
     const values = [...allPrices, ...overlays, ...preview].filter(v => Number.isFinite(v) && v > 0);
     const bounds = getPriceBounds(values, priceZoom);
-    const min = bounds.min, max = bounds.max;
+    const min = bounds.min + priceShift, max = bounds.max + priceShift;
     const range = max - min || 1;
     const y = (price: number) => top + (max - price) / range * plotH;
-    const slot = plotW / Math.max(visible.length, 1);
+    const slot = plotW / Math.max(visible.length + 3, 1);
     const bodyW = Math.max(2, Math.min(14, slot * 0.68));
 
     ctx.font = "11px sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = colors.text;
@@ -149,7 +158,6 @@ export default function CandlestickChart({
       ctx.fillText(price.toFixed(5), plotRight + 8, py + 4);
     }
 
-    const maxVolume = Math.max(1, ...visible.map(c => Number(c.volume ?? 0)));
     visible.forEach((c, i) => {
       const x = left + slot * (i + 0.5), o = Number(c.open), cl = Number(c.close), hi = Number(c.high), lo = Number(c.low);
       const up = cl >= o, color = up ? colors.up : colors.down;
@@ -157,8 +165,6 @@ export default function CandlestickChart({
       ctx.beginPath(); ctx.moveTo(x, y(hi)); ctx.lineTo(x, y(lo)); ctx.stroke();
       const by = y(Math.max(o, cl)), bh = Math.max(1.5, Math.abs(y(o) - y(cl)));
       ctx.fillRect(x - bodyW / 2, by, bodyW, bh);
-      const vh = Number(c.volume ?? 0) / maxVolume * (volumeH - 12);
-      ctx.globalAlpha = 0.42; ctx.fillRect(x - bodyW / 2, h - bottom + 7 + (volumeH - 12 - vh), bodyW, vh); ctx.globalAlpha = 1;
     });
 
     const line = (price: number, color: string, label: string, dashed = true) => {
@@ -222,25 +228,24 @@ export default function CandlestickChart({
       const label = new Date(visible[i].time).toLocaleString("fa-IR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
       ctx.fillText(label, left + slot * (i + 0.5), h - 18);
     });
-    ctx.textAlign = "left"; ctx.fillText("VOL", left, h - bottom + 10);
     if (crosshair && crosshair.x >= left && crosshair.x <= plotRight && crosshair.y >= top && crosshair.y <= plotBottom) {
       ctx.strokeStyle = "#a9b8d0"; ctx.setLineDash([3, 4]);
       ctx.beginPath(); ctx.moveTo(crosshair.x, top); ctx.lineTo(crosshair.x, plotBottom); ctx.moveTo(left, crosshair.y); ctx.lineTo(plotRight, crosshair.y); ctx.stroke(); ctx.setLineDash([]);
       const price = max - ((crosshair.y - top) / plotH) * range;
       ctx.fillStyle = "#dce7f8"; ctx.fillText(price.toFixed(5), plotRight + 8, crosshair.y - 5);
     }
-  }, [visible, renderedTrades, drawings, selectedDrawingId, measurement, size, stopLoss, takeProfit, side, entry, crosshair, priceZoom]);
+  }, [visible, renderedTrades, drawings, selectedDrawingId, measurement, size, stopLoss, takeProfit, side, entry, crosshair, priceZoom, priceShift]);
 
   function priceAt(clientY: number) {
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect || !visible.length) return null;
-    const top = 18, bottom = 54, volumeH = 64, plotBottom = size.height - bottom - volumeH;
+    const top = 18, bottom = 40, plotBottom = size.height - bottom;
     const values = visible.flatMap(c => [Number(c.high), Number(c.low)]);
     const overlays = trades.flatMap(t => [Number(t.entryPrice), t.stopLoss ? Number(t.stopLoss) : NaN, t.takeProfit ? Number(t.takeProfit) : NaN]);
     const preview = [Number(stopLoss), Number(takeProfit)].filter(v => Number.isFinite(v) && v > 0);
     const all = [...values, ...overlays, ...preview].filter(v => Number.isFinite(v) && v > 0);
     const bounds = getPriceBounds(all, priceZoom);
-    const min = bounds.min, max = bounds.max;
+    const min = bounds.min + priceShift, max = bounds.max + priceShift;
     const y = (clientY - rect.top) * (size.height / rect.height);
     if (y < top || y > plotBottom) return null;
     return max - ((y - top) / (plotBottom - top)) * (max - min);
@@ -249,7 +254,7 @@ export default function CandlestickChart({
   function candleTimeAt(clientX: number) {
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect || !visible.length) return null;
-    const left = 12, plotRight = size.width - 92, slot = (plotRight - left) / visible.length;
+    const left = 12, plotRight = size.width - 92, slot = (plotRight - left) / (visible.length + 3);
     const x = (clientX - rect.left) * (size.width / rect.width);
     const index = Math.max(0, Math.min(visible.length - 1, Math.floor((x - left) / slot)));
     return visible[index]?.time ?? null;
@@ -258,8 +263,8 @@ export default function CandlestickChart({
   function drawingAt(clientX: number, clientY: number): { id: string; handle: "start" | "end" | "horizontal" | "body" } | null {
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect || !visible.length || !drawings.length) return null;
-    const left = 12, right = 92, top = 18, bottom = 54, volumeH = 64;
-    const plotRight = size.width - right, plotBottom = size.height - bottom - volumeH;
+    const left = 12, right = 92, top = 18, bottom = 40;
+    const plotRight = size.width - right, plotBottom = size.height - bottom;
     const values = [
       ...visible.flatMap((c) => [Number(c.high), Number(c.low)]),
       ...renderedTrades.flatMap((t) => [Number(t.entryPrice), t.stopLoss ? Number(t.stopLoss) : NaN, t.takeProfit ? Number(t.takeProfit) : NaN]),
@@ -267,12 +272,12 @@ export default function CandlestickChart({
     ].filter((v) => Number.isFinite(v) && v > 0);
     if (!values.length) return null;
     const bounds = getPriceBounds(values, priceZoom);
-    const min = bounds.min, max = bounds.max;
+    const min = bounds.min + priceShift, max = bounds.max + priceShift;
     const px = (clientX - rect.left) * (size.width / rect.width);
     const py = (clientY - rect.top) * (size.height / rect.height);
     if (px < left || px > plotRight || py < top || py > plotBottom) return null;
     const priceY = (price: number) => top + (max - price) / (max - min) * (plotBottom - top);
-    const slot = (plotRight - left) / visible.length;
+    const slot = (plotRight - left) / (visible.length + 3);
     const segmentDistance = (x:number,y:number,x1:number,y1:number,x2:number,y2:number) => {
       const dx=x2-x1,dy=y2-y1,l=dx*dx+dy*dy;
       const t=l?Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/l)):0;
@@ -298,7 +303,18 @@ export default function CandlestickChart({
   }
 
   function handlePointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (event.button === 2) return;
     if (tool === "cursor") {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const px = (event.clientX - rect.left) * (size.width / rect.width);
+      const plotRight = size.width - 92;
+      if (px > plotRight) {
+        const prices = visible.flatMap((c) => [Number(c.high), Number(c.low)]);
+        const bounds = getPriceBounds(prices, priceZoom);
+        drag.current = { kind: "price-axis", y: event.clientY, shift: priceShift, range: bounds.max - bounds.min, plotHeight: size.height - 58 };
+        event.currentTarget.setPointerCapture(event.pointerId);
+        return;
+      }
       const hitDrawing = drawingAt(event.clientX, event.clientY);
       setSelectedDrawingId(hitDrawing?.id ?? null);
       if (hitDrawing) {
@@ -375,12 +391,15 @@ export default function CandlestickChart({
     const chartX = (event.clientX - rect.left) * (size.width / rect.width);
     const plotLeft = 12, plotRight = size.width - 92;
     if (chartX >= plotLeft && chartX <= plotRight && visible.length) {
-      const slot = (plotRight - plotLeft) / visible.length;
+      const slot = (plotRight - plotLeft) / (visible.length + 3);
       const index = Math.max(0, Math.min(visible.length - 1, Math.floor((chartX - plotLeft) / slot)));
       setHoveredCandleTime(visible[index]?.time ?? null);
     }
     setCrosshair({ x: event.clientX - rect.left, y: event.clientY - rect.top });
-    if (drag.current?.kind === "drawing") {
+    if (drag.current?.kind === "price-axis") {
+      const active = drag.current;
+      setPriceShift(active.shift + (event.clientY - active.y) * active.range / active.plotHeight);
+    } else if (drag.current?.kind === "drawing") {
       const price = priceAt(event.clientY);
       const time = candleTimeAt(event.clientX);
       if (price !== null && price > 0) {
@@ -425,6 +444,11 @@ export default function CandlestickChart({
   return (
     <div ref={wrapRef} style={{ background: colors.bg, border: "1px solid #263650", borderRadius: 12, padding: 8, overflow: "hidden" }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "5px 5px 10px" }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {onReplayStep && <button type="button" disabled={replayDisabled || isPlaying} onClick={onReplayStep} style={{ background: "#28518b", color: "#fff", border: 0, borderRadius: 7, padding: "7px 10px", cursor: "pointer", fontSize: 11 }}>＋ کندل بعدی</button>}
+          {onReplayToggle && <button type="button" disabled={replayDisabled} onClick={onReplayToggle} style={{ background: isPlaying ? "#8b3947" : "#16866b", color: "#fff", border: 0, borderRadius: 7, padding: "7px 10px", cursor: "pointer", fontSize: 11 }}>{isPlaying ? "توقف Replay" : "پخش Replay"}</button>}
+          {onOpenPosition && <button type="button" disabled={replayDisabled} onClick={onOpenPosition} style={{ background: "#2764d8", color: "#fff", border: 0, borderRadius: 7, padding: "7px 10px", cursor: "pointer", fontSize: 11 }}>بازکردن موقعیت</button>}
+        </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {([
             ["cursor", "نشانگر"],
@@ -497,11 +521,15 @@ export default function CandlestickChart({
       })()}
       {entry !== null && stopLoss && takeProfit && (() => { const sl = Number(stopLoss), tp = Number(takeProfit); const risk = side === "LONG" ? entry - sl : sl - entry; const reward = side === "LONG" ? tp - entry : entry - tp; if (![sl, tp, risk, reward].every(Number.isFinite) || risk <= 0 || reward <= 0) return null; return <div style={{ color: "#b8c9df", fontSize: 11, padding: "0 6px 7px", direction: "rtl" }}>نسبت ریسک به بازده بر اساس بسته‌شدن آخرین کندل قابل مشاهده: <strong style={{ color: "#43d6a4" }}>1 : {(reward / risk).toFixed(2)}</strong> · ریسک قیمتی {risk.toFixed(5)} · بازده بالقوه {reward.toFixed(5)}</div>; })()}
       {measurement && (() => { const delta = measurement.end.price - measurement.start.price; const pct = measurement.start.price ? delta / measurement.start.price * 100 : 0; const a = new Date(measurement.start.time).getTime(), b = new Date(measurement.end.time).getTime(); const startIndex = candles.findIndex(c => c.time === measurement.start.time); const endIndex = candles.findIndex(c => c.time === measurement.end.time); const bars = startIndex >= 0 && endIndex >= 0 ? endIndex - startIndex : 0; return <div style={{ color: "#f4d06f", fontSize: 11, padding: "0 6px 6px", direction: "rtl" }}>اندازه‌گیری: تغییر {priceScaleHidden ? "شاخص نسبی" : "قیمت"} {delta >= 0 ? "+" : ""}{delta.toFixed(5)}{priceScaleHidden ? "" : ` (${pct >= 0 ? "+" : ""}{pct.toFixed(2)}٪)`} · اختلاف {Math.abs(bars)} کندل · فاصلهٔ زمانی {Math.abs(b - a) >= 3600000 ? (Math.abs(b - a) / 3600000).toFixed(2) + " ساعت" : (Math.abs(b - a) / 60000).toFixed(0) + " دقیقه"} <button type="button" onClick={() => setMeasurement(null)} style={{ marginInlineStart: 8, color: "#f4d06f", background: "transparent", border: 0, cursor: "pointer" }}>پاک‌کردن</button></div>; })()}
-      <canvas ref={canvasRef} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={() => { setCrosshair(null); setHoveredCandleTime(null); }} onWheel={(event) => { event.preventDefault(); if (event.shiftKey) setPriceZoom(v => Math.max(0.25, Math.min(8, Number((v * (event.deltaY > 0 ? 0.9 : 1.1)).toFixed(3))))); else setVisibleCount(v => Math.max(12, Math.min(250, v + (event.deltaY > 0 ? 5 : -5)))); }} style={{ display: "block", maxWidth: "100%", cursor: tool === "cursor" ? "crosshair" : "copy", touchAction: "none" }} aria-label="نمودار کندل تعاملی با ابزارهای رسم حد ضرر و حد سود" />
+      <canvas ref={canvasRef} onContextMenu={(event) => { event.preventDefault(); const hit = drawingAt(event.clientX, event.clientY); if (hit) { setSelectedDrawingId(hit.id); const rect = wrapRef.current?.getBoundingClientRect(); if (rect) setContextMenu({ id: hit.id, x: event.clientX - rect.left, y: event.clientY - rect.top }); } else setContextMenu(null); }} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={() => { setCrosshair(null); setHoveredCandleTime(null); }} onWheel={(event) => { event.preventDefault(); if (event.shiftKey) setPriceZoom(v => Math.max(0.25, Math.min(8, Number((v * (event.deltaY > 0 ? 0.9 : 1.1)).toFixed(3))))); else setVisibleCount(v => Math.max(12, Math.min(250, v + (event.deltaY > 0 ? 5 : -5)))); }} style={{ display: "block", maxWidth: "100%", cursor: tool === "cursor" ? "crosshair" : "copy", touchAction: "none" }} aria-label="نمودار کندل تعاملی با ابزارهای رسم حد ضرر و حد سود" />
+      {contextMenu && <div role="menu" style={{ position: "absolute", zIndex: 5, left: contextMenu.x, top: contextMenu.y, background: "#1c2a42", border: "1px solid #536783", borderRadius: 8, padding: 5, boxShadow: "0 8px 24px #0009" }}>
+        <button type="button" role="menuitem" onClick={() => { setDrawings((items) => items.filter((item) => item.id !== contextMenu.id)); setSelectedDrawingId(null); setContextMenu(null); }} style={{ background: "#713343", color: "#fff", border: 0, borderRadius: 6, padding: "8px 14px", cursor: "pointer", whiteSpace: "nowrap" }}>حذف این آبجکت</button>
+        <button type="button" onClick={() => setContextMenu(null)} style={{ display: "block", width: "100%", background: "transparent", color: "#dce7f8", border: 0, padding: "6px", cursor: "pointer" }}>انصراف</button>
+      </div>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "center", color: colors.text, fontSize: 11, padding: "7px 0 3px" }}>
         <span style={{ color: colors.up }}>● صعودی</span><span style={{ color: colors.down }}>● نزولی</span><span style={{ color: colors.entry }}>━ ورود</span><span style={{ color: colors.sl }}>━ حد ضرر</span><span style={{ color: colors.tp }}>━ حد سود</span>
       </div>
-      <div style={{ color: "#71839f", fontSize: 10, textAlign: "center", paddingTop: 4 }}>برای ویرایش خط روند، یکی از دو دستگیرهٔ سفید ابتدا/انتها را بکشید؛ سطح افقی را نیز عمودی جابه‌جا کنید. خطوط SL/TP موقعیت‌های باز پس از رهاکردن در سرور ذخیره می‌شوند. رسم‌های شخصی در همین مرورگر و برای همین حساب ذخیره می‌شوند.</div>
+      <div style={{ color: "#71839f", fontSize: 10, textAlign: "center", paddingTop: 4 }}>برای حذف هر رسم کلیک راست کنید. برای جابه‌جایی مقیاس قیمت، محور قیمت سمت راست را عمودی بکشید؛ Shift+چرخ موس نیز بزرگ‌نمایی عمودی را تغییر می‌دهد. خطوط SL/TP موقعیت‌های باز پس از رهاکردن در سرور ذخیره می‌شوند.</div>
     </div>
   );
 }
