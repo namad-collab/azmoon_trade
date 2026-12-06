@@ -1,0 +1,65 @@
+name: CI
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: azmoon_trade
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d azmoon_trade"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/azmoon_trade
+      JWT_SECRET: ci-only-secret-value-that-is-long-enough-123456
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - name: Validate Prisma schema
+        run: npx prisma validate
+      - name: Generate Prisma client
+        run: npx prisma generate
+      - name: Apply migrations to clean PostgreSQL
+        run: npx prisma migrate deploy
+      - name: Verify required database tables
+        run: npm run db:verify
+      - name: Run unit tests
+        run: npm test
+      - name: Run PostgreSQL integration tests
+        run: npm run test:integration
+      - name: Build application
+        run: npm run build
+      - name: Validate production Compose configuration
+        run: |
+          printf 'DOMAIN=example.com\nACME_EMAIL=ops@example.com\nPOSTGRES_PASSWORD=0123456789abcdef0123456789abcdef\nJWT_SECRET=abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789\n' > .env.production
+          docker compose --env-file .env.production -f deploy/compose.production.yml config --quiet
+      - name: Build production Docker image
+        run: docker build --tag azmoon-trade:ci .
+      - name: Check administrator bootstrap script syntax
+        run: node --check scripts/bootstrap-admin.mjs
+      - name: Check rate-limit cleanup script syntax
+        run: node --check scripts/cleanup-rate-limits.mjs
