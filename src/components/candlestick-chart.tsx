@@ -154,7 +154,7 @@ export default function CandlestickChart({
     for (let i = 0; i <= 5; i++) {
       const price = max - range * i / 5, py = y(price);
       ctx.strokeStyle = colors.grid; ctx.setLineDash([3, 5]); ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(left, py); ctx.lineTo(plotRight, py); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(xStart, py); ctx.lineTo(plotRight, py); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillText(price.toFixed(5), plotRight + 8, py + 4);
     }
 
@@ -167,7 +167,7 @@ export default function CandlestickChart({
       ctx.fillRect(x - bodyW / 2, by, bodyW, bh);
     });
 
-    const line = (price: number, color: string, label: string, dashed = true) => {
+    const line = (price: number, color: string, label: string, dashed = true, xStart = left) => {
       if (!Number.isFinite(price) || price < min || price > max) return;
       const py = y(price);
       ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.setLineDash(dashed ? [6, 4] : []);
@@ -204,12 +204,12 @@ export default function CandlestickChart({
     }
 
     renderedTrades.forEach(t => {
-      line(Number(t.entryPrice), colors.entry, t.side);
-      if (t.stopLoss) line(Number(t.stopLoss), colors.sl, "SL");
-      if (t.takeProfit) line(Number(t.takeProfit), colors.tp, "TP");
       const openedIndex = t.openedAt ? visible.findIndex((candle) => candle.time === t.openedAt) : -1;
+      const xStart = openedIndex >= 0 ? left + slot * (openedIndex + 0.5) : left;
+      line(Number(t.entryPrice), colors.entry, t.side, true, xStart);
+      if (t.stopLoss) line(Number(t.stopLoss), colors.sl, "SL", true, xStart);
+      if (t.takeProfit) line(Number(t.takeProfit), colors.tp, "TP", true, xStart);
       if (openedIndex >= 0 && t.stopLoss && t.takeProfit) {
-        const xStart = left + slot * (openedIndex + 0.5);
         const yEntry = y(Number(t.entryPrice)), ySl = y(Number(t.stopLoss)), yTp = y(Number(t.takeProfit));
         ctx.globalAlpha = 0.13;
         ctx.fillStyle = colors.sl; ctx.fillRect(xStart, Math.min(yEntry, ySl), Math.max(0, plotRight - xStart), Math.abs(yEntry - ySl));
