@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 type CandlePoint = { time: string; open: string; high: string; low: string; close: string; volume?: string | null };
 type TradeOverlay = { id: string; side: "LONG" | "SHORT"; entryPrice: string; stopLoss: string | null; takeProfit: string | null; quantity?: string };
@@ -158,7 +158,7 @@ export default function CandlestickChart({
     return max - ((y - top) / (plotBottom - top)) * (max - min);
   }
 
-  function handlePointerDown(event: React.PointerEvent<HTMLCanvasElement>) {
+  function handlePointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
     if (tool === "cursor") { drag.current = { x: event.clientX, offset }; event.currentTarget.setPointerCapture(event.pointerId); return; }
     const price = priceAt(event.clientY);
     if (price === null || price <= 0) return;
