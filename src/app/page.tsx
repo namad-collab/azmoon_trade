@@ -730,9 +730,10 @@ export default function Home() {
                 <div style={{ marginTop: 18 }}>
                   <h3>نمودار کندل</h3>
                   <CandlestickChart candles={candles} drawingScope={account?.id && account.challengeId ? `${account.id}:${account.challengeId}:${display?.timeframe ?? "hidden"}` : undefined} trades={trades.filter((trade) => trade.status === "OPEN").map((trade) => ({ ...trade, unrealizedPnl: trade.unrealizedPnl }))} side={side} stopLoss={stopLoss} takeProfit={takeProfit} onSetStopLoss={setStopLoss} onSetTakeProfit={setTakeProfit} onUpdateTradeProtection={updateTradeProtection} priceScaleHidden={Boolean(display?.priceScaleHidden)} />
-                  <h3 style={{ marginTop: 18 }}>جدول کندل‌های اخیر</h3>
-                  {candles.length === 0 ? <p style={{ color: "#91a1bb" }}>برای مشاهدهٔ داده‌ها، کندل بعدی را دریافت کنید.</p> : (
-                    <div style={{ overflowX: "auto" }}>
+                  <details style={{ marginTop: 12, background: "#0b1324", border: "1px solid #293953", borderRadius: 10, padding: 12 }}>
+                    <summary style={{ cursor: "pointer", color: "#c4d1e7", fontWeight: 700 }}>جدول کندل‌های اخیر ({candles.length.toLocaleString("fa-IR")})</summary>
+                    {candles.length === 0 ? <p style={{ color: "#91a1bb" }}>برای مشاهدهٔ داده‌ها، کندل بعدی را دریافت کنید.</p> : (
+                    <div style={{ overflowX: "auto", marginTop: 10 }}>
                       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 520 }}>
                         <thead><tr>{["زمان","بازشدن","بیشینه","کمینه","بسته‌شدن"].map((label) => <th key={label} style={{ textAlign: "right", padding: 9, color: "#91a1bb", borderBottom: "1px solid #293953" }}>{label}</th>)}</tr></thead>
                         <tbody>
@@ -748,11 +749,12 @@ export default function Home() {
                         </tbody>
                       </table>
                     </div>
-                  )}
+                    )}
+                  </details>
                 </div>
 
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 18, marginTop: 22 }}>
-                  <form onSubmit={openTrade} style={{ background: "#0b1324", borderRadius: 12, padding: 15 }}>
+                  <form id="open-trade-form" onSubmit={openTrade} style={{ background: "#0b1324", borderRadius: 12, padding: 15 }}>
                     <h3 style={{ marginTop: 0 }}>ثبت موقعیت شبیه‌سازی</h3>
                     <label>جهت موقعیت
                       <select value={side} onChange={(e) => setSide(e.target.value as "LONG" | "SHORT")} style={inputStyle}>
@@ -760,8 +762,15 @@ export default function Home() {
                         <option value="SHORT">فروش (SHORT)</option>
                       </select>
                     </label>
-                    <label style={{ display: "block", marginTop: 12 }}>حجم
-                      <input value={quantity} onChange={(e) => setQuantity(e.target.value)} required inputMode="decimal" style={inputStyle} />
+                    <div style={{ display: "flex", gap: 7, marginTop: 12 }}>
+                      <button type="button" onClick={() => setUseRiskSizing(true)} style={{ ...buttonStyle, flex: 1, background: useRiskSizing ? "#28518b" : "#293750" }}>درصد اکوییتی</button>
+                      <button type="button" onClick={() => setUseRiskSizing(false)} style={{ ...buttonStyle, flex: 1, background: !useRiskSizing ? "#28518b" : "#293750" }}>حجم دستی</button>
+                    </div>
+                    {useRiskSizing && <label style={{ display: "block", marginTop: 10 }}>ریسک از اکوییتی (%)
+                      <input value={riskPercent} onChange={(e) => setRiskPercent(e.target.value)} required inputMode="decimal" min="0.01" max="100" style={inputStyle} />
+                    </label>}
+                    <label style={{ display: "block", marginTop: 12 }}>حجم {useRiskSizing ? "(محاسبه‌شده؛ برای ویرایش روی حجم دستی بزنید)" : "(قابل ویرایش)"}
+                      <input value={displayedQuantity} onChange={(e) => { setQuantity(e.target.value); setUseRiskSizing(false); }} required inputMode="decimal" style={inputStyle} />
                     </label>
                     <label style={{ display: "block", marginTop: 12 }}>حد ضرر (اختیاری)
                       <input value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} inputMode="decimal" placeholder="قیمت SL" style={inputStyle} />
@@ -772,7 +781,8 @@ export default function Home() {
                     {entryPreview !== null && (
                       <div style={{ color: "#a9b8d0", background: "#121b30", borderRadius: 8, padding: 10, marginTop: 12, fontSize: 12, lineHeight: 1.9 }}>
                         <div>قیمت ورود مرجع: {entryPreview}</div>
-                        {cashRiskPreview !== null && <div>ریسک تقریبی بر اساس حجم: {cashRiskPreview.toFixed(2)}</div>}
+                        {useRiskSizing ? <div>ریسک هدف از اکوییتی: {(Number(account?.equity ?? 0) * Number(riskPercent) / 100).toFixed(2)}</div> : cashRiskPreview !== null && <div>ریسک تقریبی بر اساس حجم: {cashRiskPreview.toFixed(2)}</div>}
+                        <div>حجم محاسبه‌شده/انتخابی: {displayedQuantity}</div>
                         {riskRewardPreview !== null && Number.isFinite(riskRewardPreview) && <div>نسبت ریسک به بازده: 1 : {riskRewardPreview.toFixed(2)}</div>}
                       </div>
                     )}
