@@ -615,7 +615,7 @@ export default function Home() {
 
                 <div style={{ marginTop: 18 }}>
                   <h3>نمودار کندل</h3>
-                  <CandlestickChart candles={candles} trades={trades.filter((trade) => trade.status === "OPEN")} />
+                  <CandlestickChart candles={candles} trades={trades.filter((trade) => trade.status === "OPEN")} side={side} stopLoss={stopLoss} takeProfit={takeProfit} onSetStopLoss={setStopLoss} onSetTakeProfit={setTakeProfit} />
                   <h3 style={{ marginTop: 18 }}>جدول کندل‌های اخیر</h3>
                   {candles.length === 0 ? <p style={{ color: "#91a1bb" }}>برای مشاهدهٔ داده‌ها، کندل بعدی را دریافت کنید.</p> : (
                     <div style={{ overflowX: "auto" }}>
