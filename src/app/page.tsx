@@ -27,6 +27,7 @@ type Account = {
   equity: string;
   initialBalance?: string;
   replayCursor: number;
+  replayTimeframe?: string | null;
 };
 type Trade = {
   id: string;
@@ -43,6 +44,7 @@ type Trade = {
   closedAt: string | null;
   symbol?: string | null;
   timeframe?: string | null;
+  openedCandleTime?: string | null;
 };
 type Candle = {
   time: string;
@@ -130,6 +132,8 @@ export default function Home() {
   const [display, setDisplay] = useState<{ symbol: string | null; timeframe: string | null; priceScaleHidden?: boolean } | null>(null);
   const [side, setSide] = useState<"LONG" | "SHORT">("LONG");
   const [quantity, setQuantity] = useState("1");
+  const [riskPercent, setRiskPercent] = useState("1");
+  const [useRiskSizing, setUseRiskSizing] = useState(true);
   const [stopLoss, setStopLoss] = useState("");
   const [takeProfit, setTakeProfit] = useState("");
   const [protectionDrafts, setProtectionDrafts] = useState<Record<string, { stopLoss: string; takeProfit: string }>>({});
@@ -350,15 +354,27 @@ export default function Home() {
     }
   }
 
-  async function openTrade(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function openTrade(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
     if (!accountId) return;
     setBusy(true);
     setError("");
     try {
+      const entry = Number(candles[candles.length - 1]?.close);
+      let resolvedStop = stopLoss.trim();
+      let resolvedTarget = takeProfit.trim();
+      if (!resolvedStop && candles.length) resolvedStop = side === "LONG" ? candles[candles.length - 1].low : candles[candles.length - 1].high;
+      if (!resolvedTarget && resolvedStop && Number.isFinite(entry)) {
+        const distance = Math.abs(entry - Number(resolvedStop));
+        if (distance > 0) resolvedTarget = (entry + (side === "LONG" ? 2 : -2) * distance).toFixed(5);
+      }
+      if (!resolvedStop || !resolvedTarget) throw new Error("برای ایجاد ابزار ریسک به ریوارد، حد ضرر و حد سود معتبر لازم است.");
+      setStopLoss(resolvedStop);
+      setTakeProfit(resolvedTarget);
+      const volumeForRequest = useRiskSizing ? (Number(account?.equity ?? 0) * Number(riskPercent) / 100 / Math.abs(entry - Number(resolvedStop))).toFixed(6) : quantity;
       await api(`/api/accounts/${accountId}/trades/open`, {
         method: "POST",
-        body: JSON.stringify({ side, quantity, stopLoss: stopLoss.trim() || null, takeProfit: takeProfit.trim() || null }),
+        body: JSON.stringify({ side, quantity: volumeForRequest, riskPercent: useRiskSizing ? riskPercent : null, stopLoss: resolvedStop, takeProfit: resolvedTarget }),
       });
       await refreshTrades();
       setStopLoss("");
@@ -366,6 +382,29 @@ export default function Home() {
       setNotice("موقعیت شبیه‌سازی‌شده در قیمت بسته‌شدن آخرین کندل قابل مشاهده ثبت شد.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "ثبت موقعیت انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeReplayTimeframe(timeframe: string) {
+    if (!accountId || !timeframe || timeframe === (account?.replayTimeframe ?? display?.timeframe)) return;
+    setBusy(true);
+    setIsPlaying(false);
+    setError("");
+    try {
+      await api(`/api/accounts/${accountId}/replay/timeframe`, { method: "PATCH", body: JSON.stringify({ timeframe }) });
+      const [tradeData, historyData] = await Promise.all([
+        api<{ account: Account; trades: Trade[] }>(`/api/accounts/${accountId}/trades`),
+        api<{ candles: Candle[]; display: { symbol: string | null; timeframe: string | null; priceScaleHidden?: boolean } }>(`/api/accounts/${accountId}/replay/history`),
+      ]);
+      setAccount(tradeData.account);
+      setTrades(tradeData.trades);
+      setCandles(historyData.candles);
+      setDisplay(historyData.display);
+      setNotice("تایم‌فریم تغییر کرد؛ پیشرفت Replay تا نزدیک‌ترین زمان متناظر حفظ شد. ابزارهای ترسیمی هر تایم‌فریم جداگانه نگهداری می‌شوند.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "تغییر تایم‌فریم انجام نشد.");
     } finally {
       setBusy(false);
     }
@@ -477,6 +516,12 @@ export default function Home() {
   const joinedChallengeIds = new Set(accounts.map((item) => item.challengeId).filter(Boolean));
   const entryPreview = candles.length ? Number(candles[candles.length - 1].close) : null;
   const quantityPreview = Number(quantity);
+  const sizingEntry = candles.length ? Number(candles[candles.length - 1].close) : 0;
+  const sizingStop = stopLoss.trim() ? Number(stopLoss) : candles.length ? Number(side === "LONG" ? candles[candles.length - 1].low : candles[candles.length - 1].high) : 0;
+  const estimatedQuantity = useRiskSizing && account && Number(riskPercent) > 0 && Math.abs(sizingEntry - sizingStop) > 0
+    ? (Number(account.equity) * Number(riskPercent) / 100 / Math.abs(sizingEntry - sizingStop)).toFixed(6)
+    : quantity;
+  const displayedQuantity = estimatedQuantity;
   const stopDistance = stopLoss.trim() && entryPreview !== null ? Math.abs(entryPreview - Number(stopLoss)) : null;
   const targetDistance = takeProfit.trim() && entryPreview !== null ? Math.abs(Number(takeProfit) - entryPreview) : null;
   const riskRewardPreview = stopDistance && targetDistance ? targetDistance / stopDistance : null;
@@ -701,8 +746,6 @@ export default function Home() {
                   <span style={{ color: isPlaying ? "#69d9b2" : "#91a1bb", fontSize: 12 }}>
                     {isPlaying ? "● در حال پخش" : "Ⅱ متوقف"}
                   </span>
-                  <button onClick={advanceReplay} disabled={busy || isPlaying || account?.status !== "ACTIVE"} style={buttonStyle}>یک کندل جلو</button>
-                  <button onClick={() => setIsPlaying((value) => !value)} disabled={account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: isPlaying ? "#8b3947" : "#16866b" }}>{isPlaying ? "توقف Replay" : "پخش Replay"}</button>
                   <label style={{ color: "#a9b8d0", fontSize: 12 }}>سرعت
                     <select value={replaySpeed} onChange={(event) => setReplaySpeed(Number(event.target.value))} style={{ ...inputStyle, width: 110, marginTop: 0, marginRight: 6 }}>
                       <option value={250}>4x</option>
@@ -729,7 +772,15 @@ export default function Home() {
 
                 <div style={{ marginTop: 18 }}>
                   <h3>نمودار کندل</h3>
-                  <CandlestickChart candles={candles} drawingScope={account?.id && account.challengeId ? `${account.id}:${account.challengeId}:${display?.timeframe ?? "hidden"}` : undefined} trades={trades.filter((trade) => trade.status === "OPEN").map((trade) => ({ ...trade, unrealizedPnl: trade.unrealizedPnl }))} side={side} stopLoss={stopLoss} takeProfit={takeProfit} onSetStopLoss={setStopLoss} onSetTakeProfit={setTakeProfit} onUpdateTradeProtection={updateTradeProtection} priceScaleHidden={Boolean(display?.priceScaleHidden)} />
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 8 }}>
+                    <h3 style={{ margin: 0 }}>نمودار کندل</h3>
+                    <label style={{ color: "#b8c7df", fontSize: 12 }}>تایم‌فریم
+                      <select value={account?.replayTimeframe ?? display?.timeframe ?? ""} onChange={(event) => void changeReplayTimeframe(event.target.value)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...inputStyle, width: 110, marginTop: 0, marginRight: 7 }}>
+                        {(challenges.find((item) => item.id === account?.challengeId)?.allowedTimeframes ?? []).map((tf) => <option key={tf} value={tf}>{tf}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <CandlestickChart candles={candles} drawingScope={account?.id && account.challengeId ? `${account.id}:${account.challengeId}:${account?.replayTimeframe ?? display?.timeframe ?? "hidden"}` : undefined} trades={trades.filter((trade) => trade.status === "OPEN").map((trade) => ({ ...trade, openedAt: trade.openedCandleTime ?? undefined }))} side={side} stopLoss={stopLoss} takeProfit={takeProfit} onSetStopLoss={setStopLoss} onSetTakeProfit={setTakeProfit} onUpdateTradeProtection={updateTradeProtection} priceScaleHidden={Boolean(display?.priceScaleHidden)} replayDisabled={busy || account?.status !== "ACTIVE"} isPlaying={isPlaying} onReplayStep={() => void advanceReplay()} onReplayToggle={() => setIsPlaying((value) => !value)} onOpenPosition={() => void openTrade()} />
                   <details style={{ marginTop: 12, background: "#0b1324", border: "1px solid #293953", borderRadius: 10, padding: 12 }}>
                     <summary style={{ cursor: "pointer", color: "#c4d1e7", fontWeight: 700 }}>جدول کندل‌های اخیر ({candles.length.toLocaleString("fa-IR")})</summary>
                     {candles.length === 0 ? <p style={{ color: "#91a1bb" }}>برای مشاهدهٔ داده‌ها، کندل بعدی را دریافت کنید.</p> : (
