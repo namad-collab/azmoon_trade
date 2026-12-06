@@ -60,6 +60,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
       initialBalance: account.initialBalance.toString(),
       replayCursor: account.replayCursor,
       replayTimeframe: challenge.hideTimeframe ? null : account.replayTimeframe,
+      replayTimeframe: challenge.hideTimeframe ? null : account.replayTimeframe,
     },
     trades: trades.map((trade) => ({
       id: trade.id,
@@ -82,6 +83,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
       symbol: challenge.hideSymbol ? null : trade.symbol,
       timeframe: challenge.hideTimeframe ? null : trade.timeframe,
       openedAt: trade.openedAt.toISOString(),
+      openedCandleTime: typeof trade.events[0]?.payload === "object" && trade.events[0]?.payload !== null && "candleTime" in trade.events[0].payload && typeof trade.events[0].payload.candleTime === "string" ? trade.events[0].payload.candleTime : null,
       openedCandleTime: typeof trade.events[0]?.payload === "object" && trade.events[0]?.payload !== null && "candleTime" in trade.events[0].payload && typeof trade.events[0].payload.candleTime === "string" ? trade.events[0].payload.candleTime : null,
       closedAt: trade.closedAt?.toISOString() ?? null,
     })),
