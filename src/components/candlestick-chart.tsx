@@ -4,13 +4,14 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 
 type CandlePoint = { time: string; open: string; high: string; low: string; close: string; volume?: string | null };
 type TradeOverlay = { id: string; side: "LONG" | "SHORT"; entryPrice: string; stopLoss: string | null; takeProfit: string | null; quantity?: string };
-type DrawTool = "cursor" | "sl" | "tp" | "risk-reward";
+type DrawTool = "cursor" | "sl" | "tp" | "risk-reward" | "trendline" | "horizontal-line";
+type ChartDrawing = { id: string; kind: "trendline" | "horizontal-line"; start: { time: string; price: number }; end: { time: string; price: number } };
 
 const colors = { bg: "#0b1324", grid: "#23334c", text: "#91a1bb", up: "#20b88a", down: "#e45d6d", entry: "#6da8ff", sl: "#ef6878", tp: "#24c79a" };
 
 export default function CandlestickChart({
   candles, trades = [], side = "LONG", stopLoss = "", takeProfit = "",
-  onSetStopLoss, onSetTakeProfit, onUpdateTradeProtection,
+  onSetStopLoss, onSetTakeProfit, onUpdateTradeProtection, drawingScope,
 }: {
   candles: CandlePoint[];
   trades?: TradeOverlay[];
@@ -20,10 +21,14 @@ export default function CandlestickChart({
   onSetStopLoss?: (value: string) => void;
   onSetTakeProfit?: (value: string) => void;
   onUpdateTradeProtection?: (tradeId: string, stopLoss: string | null, takeProfit: string | null) => void;
+  drawingScope?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [tool, setTool] = useState<DrawTool>("cursor");
+  const [drawings, setDrawings] = useState<ChartDrawing[]>([]);
+  const [drawingAnchor, setDrawingAnchor] = useState<{ time: string; price: number } | null>(null);
+  const loadedDrawingScope = useRef<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(60);
   const [offset, setOffset] = useState(0);
   const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
@@ -60,6 +65,22 @@ export default function CandlestickChart({
   }, []);
 
   const entry = candles.length ? Number(candles[candles.length - 1].close) : null;
+
+  useEffect(() => {
+    if (!drawingScope) return;
+    loadedDrawingScope.current = null;
+    try {
+      const raw = window.localStorage.getItem("replay-chart-drawings:" + drawingScope);
+      const parsed = raw ? JSON.parse(raw) : [];
+      setDrawings(Array.isArray(parsed) ? parsed.filter((item) => item && typeof item.id === "string" && (item.kind === "trendline" || item.kind === "horizontal-line") && item.start && item.end && typeof item.start.time === "string" && typeof item.end.time === "string" && Number.isFinite(item.start.price) && Number.isFinite(item.end.price)) : []);
+    } catch { setDrawings([]); }
+    loadedDrawingScope.current = drawingScope;
+  }, [drawingScope]);
+
+  useEffect(() => {
+    if (!drawingScope || loadedDrawingScope.current !== drawingScope) return;
+    try { window.localStorage.setItem("replay-chart-drawings:" + drawingScope, JSON.stringify(drawings)); } catch { /* Storage may be unavailable or full. */ }
+  }, [drawings, drawingScope]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -122,6 +143,20 @@ export default function CandlestickChart({
       ctx.fillStyle = color; ctx.fillRect(plotRight + 2, py - 10, right - 5, 20);
       ctx.fillStyle = "#07111f"; ctx.font = "bold 10px sans-serif"; ctx.fillText(label + " " + price.toFixed(5), plotRight + 6, py + 3);
     };
+    drawings.forEach((drawing) => {
+      const startIndex = visible.findIndex((candle) => candle.time === drawing.start.time);
+      const endIndex = visible.findIndex((candle) => candle.time === drawing.end.time);
+      if (drawing.kind === "trendline" && startIndex >= 0 && endIndex >= 0) {
+        const x1 = left + slot * (startIndex + 0.5), x2 = left + slot * (endIndex + 0.5);
+        ctx.strokeStyle = "#e7bd65"; ctx.lineWidth = 1.8; ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(x1, y(drawing.start.price)); ctx.lineTo(x2, y(drawing.end.price)); ctx.stroke();
+      } else if (drawing.kind === "horizontal-line" && drawing.start.price >= min && drawing.start.price <= max) {
+        const py = y(drawing.start.price); ctx.strokeStyle = "#b79cff"; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(left, py); ctx.lineTo(plotRight, py); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = "#b79cff"; ctx.font = "bold 10px sans-serif"; ctx.fillText("سطح " + drawing.start.price.toFixed(5), plotRight + 6, py - 4);
+      }
+    });
+
     renderedTrades.forEach(t => {
       line(Number(t.entryPrice), colors.entry, t.side);
       if (t.stopLoss) line(Number(t.stopLoss), colors.sl, "SL");
@@ -171,6 +206,15 @@ export default function CandlestickChart({
     return max - ((y - top) / (plotBottom - top)) * (max - min);
   }
 
+  function candleTimeAt(clientX: number) {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect || !visible.length) return null;
+    const left = 12, plotRight = size.width - 92, slot = (plotRight - left) / visible.length;
+    const x = (clientX - rect.left) * (size.width / rect.width);
+    const index = Math.max(0, Math.min(visible.length - 1, Math.floor((x - left) / slot)));
+    return visible[index]?.time ?? null;
+  }
+
   function handlePointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
     if (tool === "cursor") {
       const currentPrice = priceAt(event.clientY);
@@ -203,6 +247,22 @@ export default function CandlestickChart({
     }
     const price = priceAt(event.clientY);
     if (price === null || price <= 0) return;
+    if (tool === "trendline" || tool === "horizontal-line") {
+      const time = candleTimeAt(event.clientX);
+      if (!time) return;
+      const point = { time, price };
+      if (tool === "horizontal-line") {
+        setDrawings((items) => [...items, { id: crypto.randomUUID(), kind: "horizontal-line", start: point, end: point }]);
+        setTool("cursor");
+      } else if (!drawingAnchor) {
+        setDrawingAnchor(point);
+      } else {
+        setDrawings((items) => [...items, { id: crypto.randomUUID(), kind: "trendline", start: drawingAnchor, end: point }]);
+        setDrawingAnchor(null);
+        setTool("cursor");
+      }
+      return;
+    }
     const value = price.toFixed(5);
     if (tool === "sl") { onSetStopLoss?.(value); setTool("cursor"); }
     else if (tool === "tp") { onSetTakeProfit?.(value); setTool("cursor"); }
@@ -252,9 +312,12 @@ export default function CandlestickChart({
             ["sl", "رسم حد ضرر"],
             ["tp", "رسم حد سود"],
             ["risk-reward", "ریسک/بازده"],
+            ["trendline", "خط روند"],
+            ["horizontal-line", "خط افقی"],
           ] as [DrawTool, string][]).map(([value, label]) => (
             <button key={value} type="button" onClick={() => { setTool(value); setRrFirst(null); }} style={{ background: tool === value ? "#28518b" : "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "6px 9px", cursor: "pointer", fontSize: 11 }}>{label}</button>
           ))}
+          <button type="button" onClick={() => { setDrawings([]); setDrawingAnchor(null); }} style={{ background: "#3a2630", color: "#ffd6dc", border: "1px solid #69404c", borderRadius: 7, padding: "6px 9px", cursor: "pointer", fontSize: 11 }}>پاک‌کردن رسم‌ها</button>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <button type="button" onClick={() => setVisibleCount(v => Math.min(250, v + 10))} style={{ background: "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "5px 9px" }}>−</button>
@@ -263,12 +326,12 @@ export default function CandlestickChart({
           <button type="button" onClick={() => { setOffset(0); setVisibleCount(60); }} style={{ background: "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "5px 9px", fontSize: 11 }}>آخرین قیمت</button>
         </div>
       </div>
-      {tool !== "cursor" && <div style={{ color: "#e6c27b", fontSize: 11, padding: "0 6px 6px" }}>{tool === "risk-reward" ? rrFirst === null ? "روی نمودار قیمت حد ضرر را انتخاب کنید؛ سپس قیمت حد سود را انتخاب کنید." : "اکنون قیمت حد سود را انتخاب کنید." : "روی نمودار کلیک کنید تا سطح انتخاب‌شده ثبت شود."}</div>}
+      {tool !== "cursor" && <div style={{ color: "#e6c27b", fontSize: 11, padding: "0 6px 6px" }}>{tool === "risk-reward" ? rrFirst === null ? "روی نمودار قیمت حد ضرر را انتخاب کنید؛ سپس قیمت حد سود را انتخاب کنید." : "اکنون قیمت حد سود را انتخاب کنید." : tool === "trendline" ? drawingAnchor ? "نقطهٔ دوم خط روند را انتخاب کنید." : "نقطهٔ اول خط روند را انتخاب کنید." : tool === "horizontal-line" ? "برای ثبت سطح افقی روی قیمت دلخواه کلیک کنید." : "روی نمودار کلیک کنید تا سطح انتخاب‌شده ثبت شود."}</div>}
       <canvas ref={canvasRef} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={() => { setCrosshair(null); }} onWheel={(event) => { event.preventDefault(); setVisibleCount(v => Math.max(12, Math.min(250, v + (event.deltaY > 0 ? 5 : -5)))); }} style={{ display: "block", maxWidth: "100%", cursor: tool === "cursor" ? "crosshair" : "copy", touchAction: "none" }} aria-label="نمودار کندل تعاملی با ابزارهای رسم حد ضرر و حد سود" />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "center", color: colors.text, fontSize: 11, padding: "7px 0 3px" }}>
         <span style={{ color: colors.up }}>● صعودی</span><span style={{ color: colors.down }}>● نزولی</span><span style={{ color: colors.entry }}>━ ورود</span><span style={{ color: colors.sl }}>━ حد ضرر</span><span style={{ color: colors.tp }}>━ حد سود</span>
       </div>
-      <div style={{ color: "#71839f", fontSize: 10, textAlign: "center", paddingTop: 4 }}>خطوط SL/TP موقعیت‌های باز و خطوط پیش‌نمایش را می‌توانید با ماوس جابه‌جا کنید؛ تغییر موقعیت باز پس از رهاکردن خط در سرور ذخیره می‌شود.</div>
+      <div style={{ color: "#71839f", fontSize: 10, textAlign: "center", paddingTop: 4 }}>خطوط SL/TP موقعیت‌های باز و خطوط پیش‌نمایش را می‌توانید با ماوس جابه‌جا کنید؛ تغییر موقعیت باز پس از رهاکردن خط در سرور ذخیره می‌شود. رسم‌های شخصی در همین مرورگر و برای همین حساب ذخیره می‌شوند.</div>
     </div>
   );
 }
