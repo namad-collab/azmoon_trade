@@ -119,6 +119,14 @@ export default function OrganizerReports() {
               </div>
             ))}
           </div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", margin: "12px 0" }}>
+            <label style={{ color: "#c3d0e5", fontSize: 12 }}>نمایش:
+              <select value={violationFilter} onChange={(event) => setViolationFilter(event.target.value as "ALL" | "WITH_VIOLATIONS")} style={{ marginInlineStart: 8, background: "#0b1324", color: "#eef3ff", border: "1px solid #34435e", borderRadius: 8, padding: 8 }}>
+                <option value="ALL">همه شرکت‌کنندگان</option>
+                <option value="WITH_VIOLATIONS">فقط دارای تخلف</option>
+              </select>
+            </label>
+          </div>
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 850 }}>
               <thead><tr style={{ color: "#91a1bb", textAlign: "right" }}>
