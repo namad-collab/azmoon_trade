@@ -112,10 +112,13 @@ export async function GET(
       let equity = Number(account.initialBalance);
       let peak = equity;
       let maxDrawdown = 0;
+      const equityCurve = [{ at: account.createdAt.toISOString(), equity: equity.toFixed(2), drawdown: "0.00" }];
       for (const trade of closedTrades) {
         equity += Number(trade.realizedPnl ?? 0);
         peak = Math.max(peak, equity);
-        maxDrawdown = Math.max(maxDrawdown, peak - equity);
+        const drawdown = peak - equity;
+        maxDrawdown = Math.max(maxDrawdown, drawdown);
+        equityCurve.push({ at: (trade.closedAt ?? trade.openedAt).toISOString(), equity: equity.toFixed(2), drawdown: drawdown.toFixed(2) });
       }
       const logs = logsByAccount.get(account.id) ?? [];
       const violations = logs.flatMap((log) => {
@@ -154,6 +157,7 @@ export async function GET(
         netRealizedPnl: netPnl.toFixed(2),
         maxDrawdown: maxDrawdown.toFixed(2),
         violations,
+        equityCurve,
         violationSummary: violations.map((item) => item.rule).join("|"),
         violationCount: violations.length,
       };
@@ -161,6 +165,15 @@ export async function GET(
 
     rows.sort((a, b) => Number(b.returnPct) - Number(a.returnPct));
     const rankedRows = rows.map((row, index) => ({ ...row, rank: row.finalRank ?? index + 1 }));
+
+    if (request.nextUrl.searchParams.get("format") === "violations") {
+      const violationRows = rankedRows.flatMap((row) => row.violations.map((violation) => ({ rank: row.rank, displayName: row.displayName, email: row.email, rule: violation.rule, at: violation.at })));
+      const columns = ["rank", "displayName", "email", "rule", "at"] as const;
+      const lines = [columns.join(","), ...violationRows.map((row) => columns.map((column) => csvCell(row[column])).join(","))];
+      return new NextResponse("\\uFEFF" + lines.join("\\r\\n"), {
+        headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": "attachment; filename=\"challenge-violations.csv\"", "Cache-Control": "no-store" },
+      });
+    }
 
     if (request.nextUrl.searchParams.get("format") === "csv") {
       const columns = [
