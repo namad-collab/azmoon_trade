@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import OrganizerReports from "@/components/organizer-reports";
 
 type ManagementUser = {
   role: string;
@@ -269,6 +270,7 @@ export default function ManagementPanel({
 
   return (
     <div style={{ display: "grid", gap: 18 }}>
+      <OrganizerReports />
       <section style={{ background: "#121b30", border: "1px solid #25324b", borderRadius: 16, padding: 18 }}>
         <h2 style={{ marginTop: 0 }}>ساخت آزمون جدید</h2>
         <p style={{ color: "#91a1bb", fontSize: 12, lineHeight: 1.8 }}>آزمون پس از ساخت در وضعیت «در انتظار بررسی» قرار می‌گیرد. مدیر فقط پس از ورود دادهٔ تاریخی پیوسته می‌تواند آن را منتشر کند.</p>
