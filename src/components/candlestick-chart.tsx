@@ -41,6 +41,7 @@ export default function CandlestickChart({
     | { kind: "pan"; x: number; offset: number }
     | { kind: "level"; level: "sl" | "tp" }
     | { kind: "trade-level"; tradeId: string; level: "sl" | "tp"; stopLoss: string | null; takeProfit: string | null; price: string }
+    | { kind: "drawing"; drawingId: string; handle: "start" | "end" | "horizontal"; initialStart: ChartDrawing["start"]; initialEnd: ChartDrawing["end"] }
     | null
   >(null);
   const renderedTrades = useMemo(() => trades.map((trade) => {
@@ -154,9 +155,11 @@ export default function CandlestickChart({
         const x1 = left + slot * (startIndex + 0.5), x2 = left + slot * (endIndex + 0.5);
         ctx.strokeStyle = drawing.id === selectedDrawingId ? "#ffffff" : "#e7bd65"; ctx.lineWidth = drawing.id === selectedDrawingId ? 3 : 1.8; ctx.setLineDash([]);
         ctx.beginPath(); ctx.moveTo(x1, y(drawing.start.price)); ctx.lineTo(x2, y(drawing.end.price)); ctx.stroke();
+        if (drawing.id === selectedDrawingId) { ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(x1, y(drawing.start.price), 5, 0, Math.PI * 2); ctx.arc(x2, y(drawing.end.price), 5, 0, Math.PI * 2); ctx.fill(); }
       } else if (drawing.kind === "horizontal-line" && drawing.start.price >= min && drawing.start.price <= max) {
         const py = y(drawing.start.price); ctx.strokeStyle = drawing.id === selectedDrawingId ? "#ffffff" : "#b79cff"; ctx.lineWidth = drawing.id === selectedDrawingId ? 3 : 1.5; ctx.setLineDash([5, 4]);
         ctx.beginPath(); ctx.moveTo(left, py); ctx.lineTo(plotRight, py); ctx.stroke(); ctx.setLineDash([]);
+        if (drawing.id === selectedDrawingId) { ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(plotRight - 10, py, 5, 0, Math.PI * 2); ctx.fill(); }
         ctx.fillStyle = "#b79cff"; ctx.font = "bold 10px sans-serif"; ctx.fillText("سطح " + drawing.start.price.toFixed(5), plotRight + 6, py - 4);
       }
     });
@@ -219,7 +222,7 @@ export default function CandlestickChart({
     return visible[index]?.time ?? null;
   }
 
-  function drawingAt(clientX: number, clientY: number) {
+  function drawingAt(clientX: number, clientY: number): { id: string; handle: "start" | "end" | "horizontal" } | null {
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect || !visible.length || !drawings.length) return null;
     const left = 12, right = 92, top = 18, bottom = 54, volumeH = 64;
@@ -243,25 +246,35 @@ export default function CandlestickChart({
       const t=l?Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/l)):0;
       return Math.hypot(x-(x1+t*dx),y-(y1+t*dy));
     };
-    let best: {id:string;distance:number}|null=null;
+    let best: {id:string;handle:"start"|"end"|"horizontal";distance:number}|null=null;
     for (const drawing of drawings) {
-      let distance=Infinity;
+      let distance=Infinity, handle:"start"|"end"|"horizontal"="horizontal";
       if (drawing.kind==="horizontal-line") distance=Math.abs(py-priceY(drawing.start.price));
       else {
         const a=visible.findIndex((candle)=>candle.time===drawing.start.time);
         const b=visible.findIndex((candle)=>candle.time===drawing.end.time);
-        if(a>=0&&b>=0) distance=segmentDistance(px,py,left+slot*(a+0.5),priceY(drawing.start.price),left+slot*(b+0.5),priceY(drawing.end.price));
+        if(a>=0&&b>=0) {
+          const x1=left+slot*(a+0.5), y1=priceY(drawing.start.price), x2=left+slot*(b+0.5), y2=priceY(drawing.end.price);
+          const startDistance=Math.hypot(px-x1,py-y1), endDistance=Math.hypot(px-x2,py-y2);
+          if(startDistance<=11||endDistance<=11) { distance=Math.min(startDistance,endDistance); handle=startDistance<=endDistance?"start":"end"; }
+          else distance=segmentDistance(px,py,x1,y1,x2,y2);
+        }
       }
-      if(distance<=9&&(!best||distance<best.distance)) best={id:drawing.id,distance};
+      if(distance<=9&&(!best||distance<best.distance)) best={id:drawing.id,handle,distance};
     }
-    return best?.id??null;
+    return best ? {id:best.id,handle:best.handle} : null;
   }
 
   function handlePointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
     if (tool === "cursor") {
       const hitDrawing = drawingAt(event.clientX, event.clientY);
-      setSelectedDrawingId(hitDrawing);
-      if (hitDrawing) { event.currentTarget.setPointerCapture(event.pointerId); return; }
+      setSelectedDrawingId(hitDrawing?.id ?? null);
+      if (hitDrawing) {
+        const drawing = drawings.find((item) => item.id === hitDrawing.id);
+        if (drawing) drag.current = { kind: "drawing", drawingId: drawing.id, handle: hitDrawing.handle, initialStart: drawing.start, initialEnd: drawing.end };
+        event.currentTarget.setPointerCapture(event.pointerId);
+        return;
+      }
       const currentPrice = priceAt(event.clientY);
       const nearbyPrice = priceAt(event.clientY + 10);
       const tolerance = currentPrice !== null && nearbyPrice !== null ? Math.abs(currentPrice - nearbyPrice) * 1.5 : 0;
@@ -320,7 +333,21 @@ export default function CandlestickChart({
   function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     setCrosshair({ x: event.clientX - rect.left, y: event.clientY - rect.top });
-    if (drag.current?.kind === "pan") {
+    if (drag.current?.kind === "drawing") {
+      const price = priceAt(event.clientY);
+      const time = candleTimeAt(event.clientX);
+      if (price !== null && price > 0) {
+        const active = drag.current;
+        setDrawings((items) => items.map((item) => {
+          if (item.id !== active.drawingId) return item;
+          if (active.handle === "horizontal") return { ...item, start: { ...item.start, price }, end: { ...item.end, price } };
+          if (!time) return item;
+          return active.handle === "start"
+            ? { ...item, start: { time, price } }
+            : { ...item, end: { time, price } };
+        }));
+      }
+    } else if (drag.current?.kind === "pan") {
       const delta = Math.round((event.clientX - drag.current.x) / 9);
       setOffset(Math.max(0, Math.min(Math.max(0, candles.length - 1), drag.current.offset + delta)));
     } else if (drag.current?.kind === "level") {
@@ -377,7 +404,7 @@ export default function CandlestickChart({
       <div style={{ display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "center", color: colors.text, fontSize: 11, padding: "7px 0 3px" }}>
         <span style={{ color: colors.up }}>● صعودی</span><span style={{ color: colors.down }}>● نزولی</span><span style={{ color: colors.entry }}>━ ورود</span><span style={{ color: colors.sl }}>━ حد ضرر</span><span style={{ color: colors.tp }}>━ حد سود</span>
       </div>
-      <div style={{ color: "#71839f", fontSize: 10, textAlign: "center", paddingTop: 4 }}>خطوط SL/TP موقعیت‌های باز و خطوط پیش‌نمایش را می‌توانید با ماوس جابه‌جا کنید؛ تغییر موقعیت باز پس از رهاکردن خط در سرور ذخیره می‌شود. رسم‌های شخصی در همین مرورگر و برای همین حساب ذخیره می‌شوند.</div>
+      <div style={{ color: "#71839f", fontSize: 10, textAlign: "center", paddingTop: 4 }}>برای ویرایش خط روند، یکی از دو دستگیرهٔ سفید ابتدا/انتها را بکشید؛ سطح افقی را نیز عمودی جابه‌جا کنید. خطوط SL/TP موقعیت‌های باز پس از رهاکردن در سرور ذخیره می‌شوند. رسم‌های شخصی در همین مرورگر و برای همین حساب ذخیره می‌شوند.</div>
     </div>
   );
 }
