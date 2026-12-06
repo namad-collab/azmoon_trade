@@ -50,6 +50,7 @@ export default function CandlestickChart({
   const [priceZoom, setPriceZoom] = useState(1);
   const [offset, setOffset] = useState(0);
   const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
+  const [hoveredCandleTime, setHoveredCandleTime] = useState<string | null>(null);
   const [rrFirst, setRrFirst] = useState<number | null>(null);
   const [draggedTradeLevel, setDraggedTradeLevel] = useState<{ tradeId: string; level: "sl" | "tp"; price: string } | null>(null);
   const [size, setSize] = useState({ width: 900, height: 460 });
@@ -84,6 +85,7 @@ export default function CandlestickChart({
   }, []);
 
   const entry = candles.length ? Number(candles[candles.length - 1].close) : null;
+  const hoveredCandle = visible.find((candle) => candle.time === hoveredCandleTime) ?? visible[visible.length - 1] ?? null;
 
   useEffect(() => {
     setOffset(0);
@@ -370,6 +372,13 @@ export default function CandlestickChart({
 
   function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
+    const chartX = (event.clientX - rect.left) * (size.width / rect.width);
+    const plotLeft = 12, plotRight = size.width - 92;
+    if (chartX >= plotLeft && chartX <= plotRight && visible.length) {
+      const slot = (plotRight - plotLeft) / visible.length;
+      const index = Math.max(0, Math.min(visible.length - 1, Math.floor((chartX - plotLeft) / slot)));
+      setHoveredCandleTime(visible[index]?.time ?? null);
+    }
     setCrosshair({ x: event.clientX - rect.left, y: event.clientY - rect.top });
     if (drag.current?.kind === "drawing") {
       const price = priceAt(event.clientY);
@@ -457,9 +466,19 @@ export default function CandlestickChart({
         </div>
       )}
       {tool !== "cursor" && <div style={{ color: "#e6c27b", fontSize: 11, padding: "0 6px 6px" }}>{tool === "risk-reward" ? rrFirst === null ? "روی نمودار قیمت حد ضرر را انتخاب کنید؛ سپس قیمت حد سود را انتخاب کنید." : "اکنون قیمت حد سود را انتخاب کنید." : tool === "measure" ? measureAnchor ? "نقطهٔ دوم اندازه‌گیری را انتخاب کنید." : "نقطهٔ شروع اندازه‌گیری را انتخاب کنید." : tool === "trendline" ? drawingAnchor ? "نقطهٔ دوم خط روند را انتخاب کنید." : "نقطهٔ اول خط روند را انتخاب کنید." : tool === "horizontal-line" ? "برای ثبت سطح افقی روی قیمت دلخواه کلیک کنید." : "روی نمودار کلیک کنید تا سطح انتخاب‌شده ثبت شود."}</div>}
+      {hoveredCandle && (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 14px", padding: "7px 8px", margin: "0 2px 7px", borderRadius: 7, background: "#111e32", color: "#b8c9df", direction: "rtl", fontSize: 11 }}>
+          <strong style={{ color: "#e3ecfa" }}>{new Date(hoveredCandle.time).toLocaleString("fa-IR")}</strong>
+          <span>بازشدن: <b>{hoveredCandle.open}</b></span>
+          <span>بیشینه: <b style={{ color: colors.up }}>{hoveredCandle.high}</b></span>
+          <span>کمینه: <b style={{ color: colors.down }}>{hoveredCandle.low}</b></span>
+          <span>بسته‌شدن: <b>{hoveredCandle.close}</b></span>
+          {hoveredCandle.volume != null && <span>حجم: <b>{hoveredCandle.volume}</b></span>}
+        </div>
+      )}
       {entry !== null && stopLoss && takeProfit && (() => { const sl = Number(stopLoss), tp = Number(takeProfit); const risk = side === "LONG" ? entry - sl : sl - entry; const reward = side === "LONG" ? tp - entry : entry - tp; if (![sl, tp, risk, reward].every(Number.isFinite) || risk <= 0 || reward <= 0) return null; return <div style={{ color: "#b8c9df", fontSize: 11, padding: "0 6px 7px", direction: "rtl" }}>نسبت ریسک به بازده بر اساس بسته‌شدن آخرین کندل قابل مشاهده: <strong style={{ color: "#43d6a4" }}>1 : {(reward / risk).toFixed(2)}</strong> · ریسک قیمتی {risk.toFixed(5)} · بازده بالقوه {reward.toFixed(5)}</div>; })()}
       {measurement && (() => { const delta = measurement.end.price - measurement.start.price; const pct = measurement.start.price ? delta / measurement.start.price * 100 : 0; const a = new Date(measurement.start.time).getTime(), b = new Date(measurement.end.time).getTime(); const startIndex = candles.findIndex(c => c.time === measurement.start.time); const endIndex = candles.findIndex(c => c.time === measurement.end.time); const bars = startIndex >= 0 && endIndex >= 0 ? endIndex - startIndex : 0; return <div style={{ color: "#f4d06f", fontSize: 11, padding: "0 6px 6px", direction: "rtl" }}>اندازه‌گیری: تغییر {priceScaleHidden ? "شاخص نسبی" : "قیمت"} {delta >= 0 ? "+" : ""}{delta.toFixed(5)}{priceScaleHidden ? "" : ` (${pct >= 0 ? "+" : ""}{pct.toFixed(2)}٪)`} · اختلاف {Math.abs(bars)} کندل · فاصلهٔ زمانی {Math.abs(b - a) >= 3600000 ? (Math.abs(b - a) / 3600000).toFixed(2) + " ساعت" : (Math.abs(b - a) / 60000).toFixed(0) + " دقیقه"} <button type="button" onClick={() => setMeasurement(null)} style={{ marginInlineStart: 8, color: "#f4d06f", background: "transparent", border: 0, cursor: "pointer" }}>پاک‌کردن</button></div>; })()}
-      <canvas ref={canvasRef} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={() => { setCrosshair(null); }} onWheel={(event) => { event.preventDefault(); if (event.shiftKey) setPriceZoom(v => Math.max(0.25, Math.min(8, Number((v * (event.deltaY > 0 ? 0.9 : 1.1)).toFixed(3))))); else setVisibleCount(v => Math.max(12, Math.min(250, v + (event.deltaY > 0 ? 5 : -5)))); }} style={{ display: "block", maxWidth: "100%", cursor: tool === "cursor" ? "crosshair" : "copy", touchAction: "none" }} aria-label="نمودار کندل تعاملی با ابزارهای رسم حد ضرر و حد سود" />
+      <canvas ref={canvasRef} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={() => { setCrosshair(null); setHoveredCandleTime(null); }} onWheel={(event) => { event.preventDefault(); if (event.shiftKey) setPriceZoom(v => Math.max(0.25, Math.min(8, Number((v * (event.deltaY > 0 ? 0.9 : 1.1)).toFixed(3))))); else setVisibleCount(v => Math.max(12, Math.min(250, v + (event.deltaY > 0 ? 5 : -5)))); }} style={{ display: "block", maxWidth: "100%", cursor: tool === "cursor" ? "crosshair" : "copy", touchAction: "none" }} aria-label="نمودار کندل تعاملی با ابزارهای رسم حد ضرر و حد سود" />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "center", color: colors.text, fontSize: 11, padding: "7px 0 3px" }}>
         <span style={{ color: colors.up }}>● صعودی</span><span style={{ color: colors.down }}>● نزولی</span><span style={{ color: colors.entry }}>━ ورود</span><span style={{ color: colors.sl }}>━ حد ضرر</span><span style={{ color: colors.tp }}>━ حد سود</span>
       </div>
