@@ -25,6 +25,7 @@ type Account = {
   status: string;
   balance: string;
   equity: string;
+  initialBalance?: string;
   replayCursor: number;
 };
 type Trade = {
@@ -481,6 +482,37 @@ export default function Home() {
   const riskRewardPreview = stopDistance && targetDistance ? targetDistance / stopDistance : null;
   const cashRiskPreview = stopDistance !== null ? stopDistance * quantityPreview : null;
 
+  const closedTrades = trades.filter((trade) => trade.status === "CLOSED" && trade.realizedPnl !== null);
+  const sortedClosedTrades = [...closedTrades].sort((left, right) => new Date(left.closedAt ?? left.openedAt).getTime() - new Date(right.closedAt ?? right.openedAt).getTime());
+  const pnlValues = sortedClosedTrades.map((trade) => Number(trade.realizedPnl ?? 0)).filter(Number.isFinite);
+  const grossProfit = pnlValues.filter((value) => value > 0).reduce((sum, value) => sum + value, 0);
+  const grossLoss = Math.abs(pnlValues.filter((value) => value < 0).reduce((sum, value) => sum + value, 0));
+  const netRealizedPnl = pnlValues.reduce((sum, value) => sum + value, 0);
+  const winningTrades = pnlValues.filter((value) => value > 0).length;
+  const losingTrades = pnlValues.filter((value) => value < 0).length;
+  const winRate = pnlValues.length ? winningTrades / pnlValues.length * 100 : 0;
+  const averagePnl = pnlValues.length ? netRealizedPnl / pnlValues.length : 0;
+  const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? Infinity : 0;
+  const startingBalance = Number(account?.initialBalance ?? account?.balance ?? 0);
+  let runningEquity = startingBalance;
+  let peakEquity = startingBalance;
+  let maxDrawdown = 0;
+  const equityPoints = [startingBalance, ...pnlValues.map((value) => {
+    runningEquity += value;
+    peakEquity = Math.max(peakEquity, runningEquity);
+    maxDrawdown = Math.max(maxDrawdown, peakEquity - runningEquity);
+    return runningEquity;
+  })];
+  const maxDrawdownPct = peakEquity > 0 ? maxDrawdown / peakEquity * 100 : 0;
+  const equityMin = Math.min(...equityPoints);
+  const equityMax = Math.max(...equityPoints);
+  const equityRange = equityMax - equityMin || 1;
+  const equityPath = equityPoints.map((value, index) => {
+    const x = equityPoints.length <= 1 ? 0 : index / (equityPoints.length - 1) * 100;
+    const y = 54 - (value - equityMin) / equityRange * 48;
+    return (index === 0 ? "M" : "L") + x.toFixed(2) + "," + y.toFixed(2);
+  }).join(" ");
+
   return (
     <main style={{ maxWidth: 1180, margin: "0 auto", padding: "30px 18px 70px" }}>
       <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, marginBottom: 28 }}>
@@ -748,6 +780,38 @@ export default function Home() {
                     <p style={{ color: "#7f91ad", fontSize: 11, lineHeight: 1.8 }}>قیمت ورود دقیقاً برابر بسته‌شدن آخرین کندل قابل مشاهده است. SL و TP با محدودهٔ High/Low کندل‌های بعدی بررسی می‌شوند؛ اگر هر دو در یک کندل لمس شوند، حد ضرر اولویت دارد.</p>
                   </form>
 
+                  <div style={{ background: "#0b1324", border: "1px solid #293953", borderRadius: 12, padding: 15, marginBottom: 12 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                      <h3 style={{ margin: 0 }}>گزارش عملکرد حساب</h3>
+                      <span style={{ color: "#91a1bb", fontSize: 11 }}>بر اساس  معاملات بسته‌شدهٔ دریافت‌شده</span>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))", gap: 9, marginTop: 13 }}>
+                      {[
+                        ["سود/زیان خالص", netRealizedPnl.toFixed(2), netRealizedPnl >= 0 ? "#8de3c5" : "#ff9da8"],
+                        ["Win Rate", winRate.toFixed(1) + "%", "#dce7ff"],
+                        ["Profit Factor", Number.isFinite(profitFactor) ? profitFactor.toFixed(2) : "∞", "#dce7ff"],
+                        ["معاملات بسته", String(pnlValues.length), "#dce7ff"],
+                        ["سودده / زیان‌ده", winningTrades + " / " + losingTrades, "#dce7ff"],
+                        ["میانگین هر معامله", averagePnl.toFixed(2), averagePnl >= 0 ? "#8de3c5" : "#ff9da8"],
+                        ["Max Drawdown", maxDrawdown.toFixed(2), "#ffbdc5"],
+                        ["افت سرمایه", maxDrawdownPct.toFixed(2) + "%", "#ffbdc5"],
+                      ].map(([label, value, color]) => (
+                        <div key={label} style={{ background: "#121d32", borderRadius: 9, padding: 10 }}>
+                          <div style={{ color: "#91a1bb", fontSize: 11 }}>{label}</div>
+                          <strong style={{ display: "block", color, fontSize: 17, marginTop: 5, direction: "ltr", textAlign: "right" }}>{value}</strong>
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ marginTop: 14 }}>
+                      <div style={{ color: "#a9b8d0", fontSize: 12, marginBottom: 7 }}>منحنی رشد موجودی بر پایهٔ سود و زیان معاملات بسته‌شده</div>
+                      {pnlValues.length === 0 ? <p style={{ color: "#91a1bb", fontSize: 12 }}>برای رسم منحنی، ابتدا باید معامله‌ای بسته شود.</p> : (
+                        <svg viewBox="0 0 100 60" preserveAspectRatio="none" role="img" aria-label="منحنی رشد موجودی" style={{ display: "block", width: "100%", height: 120, background: "#121d32", borderRadius: 8 }}>
+                          <path d={equityPath} fill="none" stroke="#62d6b0" strokeWidth="1.7" vectorEffect="non-scaling-stroke" />
+                        </svg>
+                      )}
+                    </div>
+                    <p style={{ color: "#71839f", fontSize: 10, lineHeight: 1.7, marginBottom: 0 }}>محاسبات فقط از حداکثر ۱۰۰۰ معاملهٔ اخیر API انجام می‌شوند. کارمزد و لغزش قیمت در این شبیه‌ساز لحاظ نشده‌اند؛ بنابراین نتایج صرفاً آموزشی‌اند.</p>
+                  </div>
                   <div style={{ background: "#0b1324", borderRadius: 12, padding: 15 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
                       <h3 style={{ margin: 0 }}>تاریخچه معاملات</h3>
