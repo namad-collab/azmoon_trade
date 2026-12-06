@@ -196,6 +196,12 @@ export default function ManagementPanel({
       onError("ابتدا فایل CSV مربوط به این تایم‌فریم را انتخاب کنید.");
       return;
     }
+    const challenge = pendingChallenges.find((item) => item.id === challengeId);
+    const existingRows = challenge?.datasetCounts?.[timeframe] ?? 0;
+    if (existingRows > 0 && !window.confirm(
+      "دیتاست " + timeframe + " اکنون " + existingRows.toLocaleString("fa-IR") +
+      " کندل دارد. با ادامه، فقط دیتاست همین تایم‌فریم جایگزین می‌شود. ادامه می‌دهید؟",
+    )) return;
     setBusy(true);
     try {
       const form = new FormData();
