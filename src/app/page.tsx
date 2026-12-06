@@ -445,9 +445,13 @@ export default function Home() {
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(230px,1fr))", gap: 12, marginTop: 16 }}>
                 {challenges.map((challenge) => {
                   const joined = joinedChallengeIds.has(challenge.id);
+                  const ended = new Date(challenge.endsAt).getTime() <= Date.now();
                   return (
                     <article key={challenge.id} style={{ background: "#0b1324", border: "1px solid #293953", borderRadius: 12, padding: 15 }}>
-                      <h3 style={{ margin: "0 0 8px" }}>{challenge.title}</h3>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                        <h3 style={{ margin: "0 0 8px" }}>{challenge.title}</h3>
+                        {ended && <span style={{ color: "#e6c27b", background: "#3b3020", borderRadius: 6, padding: "3px 7px", fontSize: 11, whiteSpace: "nowrap" }}>پایان‌یافته</span>}
+                      </div>
                       <p style={{ color: "#9aabc5", fontSize: 13, minHeight: 38, lineHeight: 1.8 }}>{challenge.description || "آزمون شبیه‌سازی معاملات"}</p>
                       <div style={{ color: "#c4d1e7", fontSize: 12, lineHeight: 2 }}>
                         <div>موجودی آغازین: {String(challenge.startingBalance)}</div>
@@ -459,16 +463,16 @@ export default function Home() {
                         تایم‌فریم داده
                         <select value={selectedTimeframes[challenge.id] ?? challenge.allowedTimeframes[0] ?? ""}
                           onChange={(event) => setSelectedTimeframes((current) => ({ ...current, [challenge.id]: event.target.value }))}
-                          disabled={busy || joined || challenge.allowedTimeframes.length === 0} style={inputStyle}>
+                          disabled={busy || joined || ended || challenge.allowedTimeframes.length === 0} style={inputStyle}>
                           {challenge.allowedTimeframes.map((timeframe) => <option key={timeframe} value={timeframe}>{timeframe}</option>)}
                         </select>
                       </label>
                       <button
-                        disabled={busy || joined || challenge.allowedTimeframes.length === 0}
+                        disabled={busy || joined || ended || challenge.allowedTimeframes.length === 0}
                         onClick={() => joinChallenge(challenge.id, selectedTimeframes[challenge.id] ?? challenge.allowedTimeframes[0])}
                         style={{ ...buttonStyle, width: "100%", marginTop: 12, background: joined ? "#293750" : "#2764d8" }}
                       >
-                        {joined ? "حساب این آزمون را دارید" : "شرکت در آزمون"}
+                        {joined ? "حساب این آزمون را دارید" : ended ? "مهلت آزمون به پایان رسیده" : "شرکت در آزمون"}
                       </button>
                       <button
                         type="button"
