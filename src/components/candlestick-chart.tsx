@@ -491,9 +491,6 @@ export default function CandlestickChart({
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {([
             ["cursor", "نشانگر"],
-            ["sl", "رسم حد ضرر"],
-            ["tp", "رسم حد سود"],
-            ["risk-reward", "ریسک/بازده"],
             ["trendline", "خط روند"],
             ["horizontal-line", "خط افقی"],
             ["measure", "اندازه‌گیری"],
