@@ -47,3 +47,18 @@ export function evaluateProtectiveOrder({ side, open, high, low, stopLoss, takeP
   }
   return null;
 }
+
+/** Validate that attached protective levels are on the correct side of the entry. */
+export function validateProtectiveOrderLevels({ side, entryPrice, stopLoss, takeProfit }) {
+  if (side !== "LONG" && side !== "SHORT") throw new TypeError("side must be LONG or SHORT");
+  const entry = toUnits(entryPrice, "entryPrice");
+  const stop = stopLoss === null || stopLoss === undefined ? null : toUnits(stopLoss, "stopLoss");
+  const target = takeProfit === null || takeProfit === undefined ? null : toUnits(takeProfit, "takeProfit");
+  if (stop !== null && (side === "LONG" ? stop >= entry : stop <= entry)) {
+    throw new RangeError("stopLoss must be beyond entry in the loss direction");
+  }
+  if (target !== null && (side === "LONG" ? target <= entry : target >= entry)) {
+    throw new RangeError("takeProfit must be beyond entry in the profit direction");
+  }
+  return true;
+}
