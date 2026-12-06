@@ -24,7 +24,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
     ? await prisma.challengeReplayCandle.findMany({
         where: { challengeId: account.challenge.id, timeframe: account.replayTimeframe!, sequence: { lt: account.replayCursor } },
         orderBy: { sequence: "desc" },
-        take: 40,
+        take: 1000,
         select: { openedAt: true, open: true, high: true, low: true, close: true, volume: true },
       })
     : [];
