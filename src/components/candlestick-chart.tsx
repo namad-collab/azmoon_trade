@@ -10,7 +10,7 @@ const colors = { bg: "#0b1324", grid: "#23334c", text: "#91a1bb", up: "#20b88a",
 
 export default function CandlestickChart({
   candles, trades = [], side = "LONG", stopLoss = "", takeProfit = "",
-  onSetStopLoss, onSetTakeProfit,
+  onSetStopLoss, onSetTakeProfit, onUpdateTradeProtection,
 }: {
   candles: CandlePoint[];
   trades?: TradeOverlay[];
@@ -19,6 +19,7 @@ export default function CandlestickChart({
   takeProfit?: string;
   onSetStopLoss?: (value: string) => void;
   onSetTakeProfit?: (value: string) => void;
+  onUpdateTradeProtection?: (tradeId: string, stopLoss: string | null, takeProfit: string | null) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -27,8 +28,20 @@ export default function CandlestickChart({
   const [offset, setOffset] = useState(0);
   const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
   const [rrFirst, setRrFirst] = useState<number | null>(null);
+  const [draggedTradeLevel, setDraggedTradeLevel] = useState<{ tradeId: string; level: "sl" | "tp"; price: string } | null>(null);
   const [size, setSize] = useState({ width: 900, height: 460 });
-  const drag = useRef<{ kind: "pan"; x: number; offset: number } | { kind: "level"; level: "sl" | "tp" } | null>(null);
+  const drag = useRef<
+    | { kind: "pan"; x: number; offset: number }
+    | { kind: "level"; level: "sl" | "tp" }
+    | { kind: "trade-level"; tradeId: string; level: "sl" | "tp"; stopLoss: string | null; takeProfit: string | null }
+    | null
+  >(null);
+  const renderedTrades = useMemo(() => trades.map((trade) => {
+    if (!draggedTradeLevel || draggedTradeLevel.tradeId !== trade.id) return trade;
+    return draggedTradeLevel.level === "sl"
+      ? { ...trade, stopLoss: draggedTradeLevel.price }
+      : { ...trade, takeProfit: draggedTradeLevel.price };
+  }), [trades, draggedTradeLevel]);
 
   const visible = useMemo(() => {
     const end = Math.max(0, candles.length - offset);
@@ -70,7 +83,7 @@ export default function CandlestickChart({
       return;
     }
     const allPrices = visible.flatMap(c => [Number(c.high), Number(c.low)]);
-    const overlays = trades.flatMap(t => [Number(t.entryPrice), t.stopLoss ? Number(t.stopLoss) : NaN, t.takeProfit ? Number(t.takeProfit) : NaN]);
+    const overlays = renderedTrades.flatMap(t => [Number(t.entryPrice), t.stopLoss ? Number(t.stopLoss) : NaN, t.takeProfit ? Number(t.takeProfit) : NaN]);
     const preview = [Number(stopLoss), Number(takeProfit)].filter(v => Number.isFinite(v) && v > 0);
     const values = [...allPrices, ...overlays, ...preview].filter(v => Number.isFinite(v) && v > 0);
     let min = Math.min(...values), max = Math.max(...values);
@@ -109,7 +122,7 @@ export default function CandlestickChart({
       ctx.fillStyle = color; ctx.fillRect(plotRight + 2, py - 10, right - 5, 20);
       ctx.fillStyle = "#07111f"; ctx.font = "bold 10px sans-serif"; ctx.fillText(label + " " + price.toFixed(5), plotRight + 6, py + 3);
     };
-    trades.forEach(t => {
+    renderedTrades.forEach(t => {
       line(Number(t.entryPrice), colors.entry, t.side);
       if (t.stopLoss) line(Number(t.stopLoss), colors.sl, "SL");
       if (t.takeProfit) line(Number(t.takeProfit), colors.tp, "TP");
@@ -141,7 +154,7 @@ export default function CandlestickChart({
       const price = max - ((crosshair.y - top) / plotH) * range;
       ctx.fillStyle = "#dce7f8"; ctx.fillText(price.toFixed(5), plotRight + 8, crosshair.y - 5);
     }
-  }, [visible, trades, size, stopLoss, takeProfit, side, entry, crosshair]);
+  }, [visible, renderedTrades, size, stopLoss, takeProfit, side, entry, crosshair]);
 
   function priceAt(clientY: number) {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -163,10 +176,21 @@ export default function CandlestickChart({
       const currentPrice = priceAt(event.clientY);
       const nearbyPrice = priceAt(event.clientY + 10);
       const tolerance = currentPrice !== null && nearbyPrice !== null ? Math.abs(currentPrice - nearbyPrice) * 1.5 : 0;
+      const tradeLevels = trades.flatMap((trade) => [
+        ...(trade.stopLoss ? [{ tradeId: trade.id, level: "sl" as const, price: Number(trade.stopLoss), stopLoss: trade.stopLoss, takeProfit: trade.takeProfit }] : []),
+        ...(trade.takeProfit ? [{ tradeId: trade.id, level: "tp" as const, price: Number(trade.takeProfit), stopLoss: trade.stopLoss, takeProfit: trade.takeProfit }] : []),
+      ]);
+      const hitTradeLevel = currentPrice === null ? null : tradeLevels
+        .map((item) => ({ ...item, distance: Math.abs(currentPrice - item.price) }))
+        .filter((item) => item.distance <= tolerance)
+        .sort((a, b) => a.distance - b.distance)[0] ?? null;
+      if (hitTradeLevel) {
+        drag.current = { kind: "trade-level", tradeId: hitTradeLevel.tradeId, level: hitTradeLevel.level, stopLoss: hitTradeLevel.stopLoss, takeProfit: hitTradeLevel.takeProfit };
+      }
       const sl = Number(stopLoss), tp = Number(takeProfit);
-      const slHit = Boolean(stopLoss) && currentPrice !== null && Math.abs(currentPrice - sl) <= tolerance;
-      const tpHit = Boolean(takeProfit) && currentPrice !== null && Math.abs(currentPrice - tp) <= tolerance;
-      if (slHit || tpHit) {
+      const slHit = !hitTradeLevel && Boolean(stopLoss) && currentPrice !== null && Math.abs(currentPrice - sl) <= tolerance;
+      const tpHit = !hitTradeLevel && Boolean(takeProfit) && currentPrice !== null && Math.abs(currentPrice - tp) <= tolerance;
+      if (!hitTradeLevel && (slHit || tpHit)) {
         const level = slHit && tpHit
           ? Math.abs(currentPrice! - sl) <= Math.abs(currentPrice! - tp) ? "sl" : "tp"
           : slHit ? "sl" : "tp";
@@ -200,7 +224,20 @@ export default function CandlestickChart({
         if (drag.current.level === "sl") onSetStopLoss?.(price.toFixed(5));
         else onSetTakeProfit?.(price.toFixed(5));
       }
+    } else if (drag.current?.kind === "trade-level") {
+      const price = priceAt(event.clientY);
+      if (price !== null && price > 0) setDraggedTradeLevel({ tradeId: drag.current.tradeId, level: drag.current.level, price: price.toFixed(5) });
     }
+  }
+
+  function handlePointerUp() {
+    if (drag.current?.kind === "trade-level" && draggedTradeLevel?.tradeId === drag.current.tradeId) {
+      const nextStopLoss = drag.current.level === "sl" ? draggedTradeLevel.price : drag.current.stopLoss;
+      const nextTakeProfit = drag.current.level === "tp" ? draggedTradeLevel.price : drag.current.takeProfit;
+      onUpdateTradeProtection?.(drag.current.tradeId, nextStopLoss, nextTakeProfit);
+    }
+    drag.current = null;
+    setDraggedTradeLevel(null);
   }
 
   return (
@@ -224,11 +261,11 @@ export default function CandlestickChart({
         </div>
       </div>
       {tool !== "cursor" && <div style={{ color: "#e6c27b", fontSize: 11, padding: "0 6px 6px" }}>{tool === "risk-reward" ? rrFirst === null ? "روی نمودار قیمت حد ضرر را انتخاب کنید؛ سپس قیمت حد سود را انتخاب کنید." : "اکنون قیمت حد سود را انتخاب کنید." : "روی نمودار کلیک کنید تا سطح انتخاب‌شده ثبت شود."}</div>}
-      <canvas ref={canvasRef} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={() => { drag.current = null; }} onPointerLeave={() => { setCrosshair(null); }} onWheel={(event) => { event.preventDefault(); setVisibleCount(v => Math.max(12, Math.min(250, v + (event.deltaY > 0 ? 5 : -5)))); }} style={{ display: "block", maxWidth: "100%", cursor: tool === "cursor" ? "crosshair" : "copy", touchAction: "none" }} aria-label="نمودار کندل تعاملی با ابزارهای رسم حد ضرر و حد سود" />
+      <canvas ref={canvasRef} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={() => { setCrosshair(null); }} onWheel={(event) => { event.preventDefault(); setVisibleCount(v => Math.max(12, Math.min(250, v + (event.deltaY > 0 ? 5 : -5)))); }} style={{ display: "block", maxWidth: "100%", cursor: tool === "cursor" ? "crosshair" : "copy", touchAction: "none" }} aria-label="نمودار کندل تعاملی با ابزارهای رسم حد ضرر و حد سود" />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "center", color: colors.text, fontSize: 11, padding: "7px 0 3px" }}>
         <span style={{ color: colors.up }}>● صعودی</span><span style={{ color: colors.down }}>● نزولی</span><span style={{ color: colors.entry }}>━ ورود</span><span style={{ color: colors.sl }}>━ حد ضرر</span><span style={{ color: colors.tp }}>━ حد سود</span>
       </div>
-      <div style={{ color: "#71839f", fontSize: 10, textAlign: "center", paddingTop: 4 }}>برای جابه‌جایی خطوط SL و TP پیش‌نمایش، روی خط بکشید. قیمت اجرا = بسته‌شدن آخرین کندل قابل مشاهده.</div>
+      <div style={{ color: "#71839f", fontSize: 10, textAlign: "center", paddingTop: 4 }}>خطوط SL/TP موقعیت‌های باز و خطوط پیش‌نمایش را می‌توانید با ماوس جابه‌جا کنید؛ تغییر موقعیت باز پس از رهاکردن خط در سرور ذخیره می‌شود.</div>
     </div>
   );
 }
