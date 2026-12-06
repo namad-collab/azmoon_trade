@@ -29,7 +29,8 @@ Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, ti
 - `GET /api/challenges/:id/leaderboard` — returns the top 100 participants with pseudonymous labels, live/final return percentages and competition ranking (ties share rank)
 - `GET /api/admin/organizers/pending`
 - `POST /api/admin/users/:id/approve-organizer`
-- `GET /api/admin/challenges/pending`
+- `GET /api/admin/challenges/pending` — includes per-timeframe replay candle counts for pending reviews
+- `POST /api/admin/challenges/replay-import` — admin-only multipart CSV upload for a challenge and one configured timeframe
 - `POST /api/admin/challenges/:id/review`
 - `GET /api/accounts` — lists the authenticated user's exam accounts
 - `GET /api/accounts/:id/replay/history` — returns only candles already delivered to the authenticated account
@@ -40,7 +41,7 @@ Run `npm test` to execute the origin-policy, fixed-point P&L, challenge-risk, ti
 - `POST /api/accounts/:id/finalize` — finalizes an account after challenge end or replay-data exhaustion, liquidating remaining positions at the last delivered close
 
 ## Replay safety
-The replay cursor, symbol and timeframe are stored server-side. Replay reads at most one candle per request from `ChallengeReplayCandle`, keyed by `(challengeId, timeframe, sequence)`, rather than querying the shared market-candle series with an offset. Each configured timeframe has an independent zero-based contiguous sequence and timestamp series. Exam enrollment validates the participant's selected timeframe inside the enrollment transaction; challenge publication validates every configured timeframe. Timestamp gaps must be whole multiples of the selected timeframe interval, while whole-interval gaps are permitted for market closures. Without an exchange/session calendar this cannot prove that every market-open candle is present. Candle rows are challenge- and timeframe-scoped, ordered, and protected by database constraints for nonnegative sequence and internally consistent OHLC values. The rows are populated from licensed historical data with the local CLI importer described below; the importer validates CSV structure, ISO-8601 timestamps, strictly increasing candle times, positive decimal prices, OHLC consistency, and numeric precision before atomically replacing a pre-publication dataset. It generates contiguous zero-based sequence values and records an audit event.
+The replay cursor, symbol and timeframe are stored server-side. Replay reads at most one candle per request from `ChallengeReplayCandle`, keyed by `(challengeId, timeframe, sequence)`, rather than querying the shared market-candle series with an offset. Each configured timeframe has an independent zero-based contiguous sequence and timestamp series. Exam enrollment validates the participant's selected timeframe inside the enrollment transaction; challenge publication validates every configured timeframe. Timestamp gaps must be whole multiples of the selected timeframe interval, while whole-interval gaps are permitted for market closures. Without an exchange/session calendar this cannot prove that every market-open candle is present. Candle rows are challenge- and timeframe-scoped, ordered, and protected by database constraints for nonnegative sequence and internally consistent OHLC values. The rows are populated from licensed historical data using either the trusted local CLI importer or the admin-panel CSV upload described below. Both paths validate CSV structure, ISO-8601 timestamps, strictly increasing candle times, positive decimal prices, OHLC consistency, timeframe spacing, and numeric precision before atomically replacing a pre-publication dataset. They generate contiguous zero-based sequence values and record an audit event.
 
 This is an initial replay primitive, not a finished anti-cheat system. The importer must be run only by a trusted operator on a machine with database access, using data the operator is licensed to use. It validates ordering and candle values, but it does not independently prove the vendor source, licensing, completeness of the historical period, or that the timestamps match the declared timeframe. When `hidePriceScale` is enabled, replay candles and displayed trade entry/exit prices are normalized to an index with the first replay candle close as 100; calculations and persisted prices remain unchanged on the server. This conceals absolute price levels from these participant APIs, but relative price movement and P&L remain visible and may still help identify an instrument. A production deployment also needs stronger request throttling, concurrency/load testing, immutable audit retention, and replay session policies.
 
@@ -54,15 +55,17 @@ time,open,high,low,close,volume
 2026-01-05T00:01:00Z,1.10050,1.10200,1.10000,1.10150,10
 ```
 
-Timestamps must be ISO-8601 with `Z` or an explicit UTC offset and strictly increase in file order, and future-dated candles are rejected. Price fields must be positive decimal values fitting DECIMAL(20,10); volume may be empty and otherwise must fit DECIMAL(24,8). Sequence numbers are generated from zero in file order. Weekend/session gaps are permitted; strict chronological ordering is required.
+Timestamps must be ISO-8601 with `Z` or an explicit UTC offset and strictly increase in file order; future-dated candles are rejected. Price fields must be positive decimal values fitting DECIMAL(20,10); volume may be empty and otherwise must fit DECIMAL(24,8). Sequence numbers are generated from zero in file order. Timestamp gaps must be whole multiples of the selected timeframe interval; whole-interval session closures are permitted. Without an exchange/session calendar the validator cannot prove that every market-open candle is present.
 
-Run after database migrations and Prisma Client generation, from a trusted machine with `DATABASE_URL` configured:
+**Admin-panel upload (recommended):** sign in with an administrator account, open the management panel, find the challenge under “آزمون‌های در انتظار بررسی”, choose a separate CSV file for each configured timeframe, and select “بارگذاری”. The endpoint accepts multipart form data, files up to 20 MiB, and at most 200,000 rows. It is administrator-only, applies the same parser and timeframe validation as the CLI, records an audit event, and replaces only the selected timeframe. It refuses uploads after publication/rejection or once participants/accounts exist. The review queue shows the imported candle count for each timeframe. Approval remains blocked until every configured timeframe has a valid dataset.
+
+**Trusted local CLI alternative:** after database migrations and Prisma Client generation, run from a trusted machine with `DATABASE_URL` configured:
 
 ```bash
 npm run replay:import -- <challenge-uuid> <timeframe> <csv-file>
 ```
 
-The importer accepts at most 200,000 rows, uses a serializable transaction, and only operates on DRAFT/PENDING_REVIEW challenges with no accounts or participants. The explicit timeframe must be included in the challenge's `allowedTimeframes`; only that timeframe's rows are replaced, leaving other timeframe datasets untouched. A failed import rolls back the replacement. All challenges, including those created by admins, remain pending review until an admin approves them after a contiguous dataset has been loaded.
+The CLI accepts at most 200,000 rows, uses a serializable transaction, and only operates on DRAFT/PENDING_REVIEW challenges with no accounts or participants. The explicit timeframe must be included in the challenge's `allowedTimeframes`; only that timeframe's rows are replaced, leaving other timeframe datasets untouched. A failed import rolls back the replacement. All challenges, including those created by admins, remain pending review until an admin approves them after valid datasets have been loaded.
 
 ## Database migration status
 
