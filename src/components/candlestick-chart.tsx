@@ -29,6 +29,7 @@ export default function CandlestickChart({
   const [drawings, setDrawings] = useState<ChartDrawing[]>([]);
   const [drawingAnchor, setDrawingAnchor] = useState<{ time: string; price: number } | null>(null);
   const loadedDrawingScope = useRef<string | null>(null);
+  const skipDrawingSave = useRef(false);
   const [visibleCount, setVisibleCount] = useState(60);
   const [offset, setOffset] = useState(0);
   const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
@@ -69,6 +70,7 @@ export default function CandlestickChart({
   useEffect(() => {
     if (!drawingScope) return;
     loadedDrawingScope.current = null;
+    skipDrawingSave.current = true;
     try {
       const raw = window.localStorage.getItem("replay-chart-drawings:" + drawingScope);
       const parsed = raw ? JSON.parse(raw) : [];
@@ -79,6 +81,7 @@ export default function CandlestickChart({
 
   useEffect(() => {
     if (!drawingScope || loadedDrawingScope.current !== drawingScope) return;
+    if (skipDrawingSave.current) { skipDrawingSave.current = false; return; }
     try { window.localStorage.setItem("replay-chart-drawings:" + drawingScope, JSON.stringify(drawings)); } catch { /* Storage may be unavailable or full. */ }
   }, [drawings, drawingScope]);
 
