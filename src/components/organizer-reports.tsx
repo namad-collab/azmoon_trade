@@ -31,10 +31,10 @@ type ReportParticipant = {
 type ParticipantTrade = {
   id: string; symbol: string; timeframe: string; side: string; status: string;
   quantity: string; entryPrice: string; stopLoss: string | null; takeProfit: string | null;
-  exitPrice: string | null; realizedPnl: string | null; openedAt: string; closedAt: string | null;
+  exitPrice: string | null; realizedPnl: string | null; unrealizedPnl: string | null; openedAt: string; closedAt: string | null;
   events: Array<{ id: string; eventType: string; payload: unknown; createdAt: string }>;
 };
-type TradeReport = { participant: { id: string; displayName: string; email: string }; trades: ParticipantTrade[] };
+type TradeReport = { participant: { id: string; displayName: string; email: string }; mark: { price: string; at: string; sequence: number } | null; trades: ParticipantTrade[] };
 type Report = {
   challenge: { id: string; title: string; status: string };
   participants: ReportParticipant[];
@@ -203,17 +203,19 @@ export default function OrganizerReports() {
               <select aria-label="فیلتر معاملات" value={tradeFilter} onChange={(event) => setTradeFilter(event.target.value as "ALL" | "OPEN" | "CLOSED")} style={{ background: "#121b30", color: "#eef3ff", padding: 8, borderRadius: 8 }}>
                 <option value="ALL">همه معاملات</option><option value="OPEN">باز</option><option value="CLOSED">بسته‌شده</option>
               </select>
+              {tradeReport && <a href={"/api/organizer/challenges/" + report.challenge.id + "/participants/" + tradeParticipant + "/trades?format=csv"} style={{ ...button, background: "#28734a" }}>خروجی CSV معاملات</a>}
             </div>
+            {tradeReport?.mark && <p style={{ color: "#91a1bb", fontSize: 11 }}>قیمت مبنای شناور: {tradeReport.mark.price} · کندل شماره {tradeReport.mark.sequence} · {new Date(tradeReport.mark.at).toLocaleString("fa-IR")}</p>}
             {tradeBusy ? <p>در حال دریافت معاملات…</p> : !tradeReport ? <p>اطلاعات معاملات در دسترس نیست.</p> : (
               <div style={{ overflowX: "auto" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, minWidth: 1050 }}>
-                  <thead><tr>{["نماد","TF","جهت","وضعیت","حجم","ورود","SL","TP","خروج","سود/زیان","زمان ورود","زمان خروج","رویداد"].map((x) => <th key={x} style={{ padding: 7, textAlign: "right", whiteSpace: "nowrap" }}>{x}</th>)}</tr></thead>
+                  <thead><tr>{["نماد","TF","جهت","وضعیت","حجم","ورود","SL","TP","خروج","سود/زیان بسته","سود/زیان شناور","زمان ورود","زمان خروج","رویداد"].map((x) => <th key={x} style={{ padding: 7, textAlign: "right", whiteSpace: "nowrap" }}>{x}</th>)}</tr></thead>
                   <tbody>{tradeReport.trades.filter((t) => tradeFilter === "ALL" || t.status === tradeFilter).map((t) => (
                     <tr key={t.id} style={{ borderBottom: "1px solid #25324b" }}>
                       <td style={{ padding: 7 }}>{t.symbol}</td><td style={{ padding: 7 }}>{t.timeframe}</td>
                       <td style={{ padding: 7 }}>{t.side === "LONG" ? "خرید" : "فروش"}</td><td style={{ padding: 7 }}>{t.status}</td>
                       <td style={{ padding: 7 }}>{t.quantity}</td><td style={{ padding: 7 }}>{t.entryPrice}</td><td style={{ padding: 7 }}>{t.stopLoss ?? "—"}</td><td style={{ padding: 7 }}>{t.takeProfit ?? "—"}</td>
-                      <td style={{ padding: 7 }}>{t.exitPrice ?? "—"}</td><td style={{ padding: 7 }}>{t.realizedPnl ?? "—"}</td>
+                      <td style={{ padding: 7 }}>{t.exitPrice ?? "—"}</td><td style={{ padding: 7 }}>{t.realizedPnl ?? "—"}</td><td style={{ padding: 7 }}>{t.unrealizedPnl ?? "—"}</td>
                       <td style={{ padding: 7, whiteSpace: "nowrap" }}>{new Date(t.openedAt).toLocaleString("fa-IR")}</td><td style={{ padding: 7, whiteSpace: "nowrap" }}>{t.closedAt ? new Date(t.closedAt).toLocaleString("fa-IR") : "—"}</td><td style={{ padding: 7 }}>{t.events.length}</td>
                     </tr>
                   ))}</tbody>
@@ -223,7 +225,7 @@ export default function OrganizerReports() {
                 </details>}
               </div>
             )}
-            <p style={{ color: "#91a1bb", fontSize: 10 }}>سود/زیان شناور معاملات باز محاسبه نمی‌شود؛ سود/زیان نمایش‌داده‌شده برای معاملات بسته‌شده و ثبت‌شده است. حداکثر ۲۰۰۰ معامله دریافت می‌شود.</p>
+            <p style={{ color: "#91a1bb", fontSize: 10 }}>سود/زیان شناور با قیمت بسته‌شدن آخرین کندلِ قابل‌مشاهده حساب محاسبه می‌شود؛ این مقدار پس از پیشروی بازپخش تغییر می‌کند. حداکثر ۲۰۰۰ معامله دریافت می‌شود.</p>
           </div>
           <div style={{ marginTop: 12, background: "#0b1324", borderRadius: 10, padding: 12 }}>
             <strong>جزئیات تخلفات</strong>
