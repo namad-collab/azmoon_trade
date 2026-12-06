@@ -11,6 +11,7 @@ import { evaluateChallengeRisk } from "@/lib/risk-math.js";
 import { calculateTradePnl } from "@/lib/trade-math.js";
 import { calculateReturnPct, centsToMoney, moneyToCents } from "@/lib/simulation-engine.js";
 import { normalizeCandleForHiddenScale } from "@/lib/price-display.js";
+import { evaluateProtectiveOrder } from "@/lib/protective-orders.js";
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const blocked = rejectCrossOriginMutation(request);
@@ -97,27 +98,25 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         actorUserId: user.id,
       });
 
-      // Evaluate protective orders against the newly revealed candle range.
-      // If both SL and TP are touched by one OHLC candle, choose SL first:
-      // intrabar path is unknown, so the simulator resolves ambiguity conservatively.
+      // Evaluate protective orders only after the next candle is revealed.
+      // The resolver uses exact decimal comparisons and handles gaps conservatively.
       let realizedOnThisCandle = BigInt(0);
       const remainingOpenTrades: typeof openTrades = [];
       const triggeredOrders: Array<{ tradeId: string; reason: "STOP_LOSS" | "TAKE_PROFIT"; exitPrice: string; realizedPnl: string }> = [];
       for (const trade of openTrades) {
-        const stop = trade.stopLoss?.toString() ?? null;
-        const target = trade.takeProfit?.toString() ?? null;
-        const stopHit = stop !== null && (trade.side === "LONG"
-          ? candle.low.lessThanOrEqualTo(stop)
-          : candle.high.greaterThanOrEqualTo(stop));
-        const targetHit = target !== null && (trade.side === "LONG"
-          ? candle.high.greaterThanOrEqualTo(target)
-          : candle.low.lessThanOrEqualTo(target));
-        const reason = stopHit ? "STOP_LOSS" : targetHit ? "TAKE_PROFIT" : null;
-        if (!reason) {
+        const resolution = evaluateProtectiveOrder({
+          side: trade.side,
+          open: candle.open.toString(),
+          high: candle.high.toString(),
+          low: candle.low.toString(),
+          stopLoss: trade.stopLoss?.toString() ?? null,
+          takeProfit: trade.takeProfit?.toString() ?? null,
+        });
+        if (!resolution) {
           remainingOpenTrades.push(trade);
           continue;
         }
-        const exitPrice = reason === "STOP_LOSS" ? stop! : target!;
+        const { reason, exitPrice, ambiguousIntrabarResolution } = resolution;
         const realizedPnl = calculateTradePnl({
           side: trade.side,
           entryPrice: trade.entryPrice.toString(),
@@ -134,7 +133,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
             tradeId: trade.id,
             actorUserId: user.id,
             eventType: reason,
-            payload: { exitPrice, realizedPnl, candleSequence: account.replayCursor, candleTime: candle.openedAt.toISOString(), ambiguousIntrabarResolution: stopHit && targetHit ? "STOP_LOSS_FIRST" : null },
+            payload: { exitPrice, realizedPnl, candleSequence: account.replayCursor, candleTime: candle.openedAt.toISOString(), ambiguousIntrabarResolution },
           },
         });
         triggeredOrders.push({ tradeId: trade.id, reason, exitPrice, realizedPnl });
