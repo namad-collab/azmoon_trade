@@ -44,7 +44,6 @@ async function getJson<T>(url: string): Promise<T> {
 
 export default function OrganizerReports() {
   const [challenges, setChallenges] = useState<ChallengeSummary[]>([]);
-  const [selectedId, setSelectedId] = useState("");
   const [report, setReport] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -60,7 +59,6 @@ export default function OrganizerReports() {
   }, []);
 
   async function openReport(id: string) {
-    setSelectedId(id);
     setReport(null);
     setBusy(true);
     setError("");
