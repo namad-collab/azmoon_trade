@@ -23,6 +23,7 @@ type PendingChallenge = {
   endsAt: string;
   createdAt: string;
   creator: { email: string; displayName: string };
+  datasetCounts: Record<string, number>;
 };
 
 async function send<T>(url: string, init: RequestInit = {}): Promise<T> {
@@ -89,6 +90,7 @@ export default function ManagementPanel({
 
   const [organizers, setOrganizers] = useState<PendingOrganizer[]>([]);
   const [pendingChallenges, setPendingChallenges] = useState<PendingChallenge[]>([]);
+  const [replayFiles, setReplayFiles] = useState<Record<string, File | null>>({});
 
   const canCreate = user.role === "ADMIN" || (user.role === "ORGANIZER" && Boolean(user.organizerApprovedAt));
 
@@ -182,6 +184,41 @@ export default function ManagementPanel({
       onNotice("درخواست برگزارکنندگی تأیید شد.");
     } catch (err) {
       onError(err instanceof Error ? err.message : "تأیید برگزارکننده انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function uploadReplayDataset(challengeId: string, timeframe: string) {
+    const key = challengeId + ":" + timeframe;
+    const file = replayFiles[key];
+    if (!file) {
+      onError("ابتدا فایل CSV مربوط به این تایم‌فریم را انتخاب کنید.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.set("challengeId", challengeId);
+      form.set("timeframe", timeframe);
+      form.set("file", file);
+      const response = await fetch("/api/admin/challenges/replay-import", {
+        method: "POST",
+        credentials: "same-origin",
+        body: form,
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof data.error === "string" ? data.error : "بارگذاری CSV انجام نشد.");
+      }
+      setReplayFiles((current) => ({ ...current, [key]: null }));
+      await loadAdminQueues();
+      onNotice(
+        "دیتاست " + timeframe + " با موفقیت ثبت شد (" +
+        data.rowCount.toLocaleString("fa-IR") + " کندل).",
+      );
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "بارگذاری CSV انجام نشد.");
     } finally {
       setBusy(false);
     }
@@ -315,6 +352,48 @@ export default function ManagementPanel({
                     <div>نماد: {item.symbol} | تایم‌فریم‌ها: {item.allowedTimeframes.join("، ")}</div>
                     <div>موجودی آغازین: {item.startingBalance.toString()}</div>
                     <div>بازه: {new Date(item.startsAt).toLocaleString("fa-IR")} تا {new Date(item.endsAt).toLocaleString("fa-IR")}</div>
+                  </div>
+                  <div style={{ marginTop: 14, padding: 12, border: "1px solid #34435e", borderRadius: 10 }}>
+                    <strong style={{ fontSize: 13 }}>دیتاست تاریخی آزمون</strong>
+                    <p style={{ color: "#91a1bb", fontSize: 12, lineHeight: 1.8, margin: "5px 0 10px" }}>
+                      برای هر تایم‌فریم یک فایل CSV جداگانه انتخاب کنید. فایل باید هدر استاندارد time,open,high,low,close,volume داشته باشد؛ حداکثر حجم ۲۰ مگابایت است.
+                    </p>
+                    <div style={{ display: "grid", gap: 10 }}>
+                      {item.allowedTimeframes.map((timeframe) => {
+                        const fileKey = item.id + ":" + timeframe;
+                        const count = item.datasetCounts?.[timeframe] ?? 0;
+                        return (
+                          <div key={timeframe} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 10, alignItems: "end" }}>
+                            <label style={{ color: "#c3d0e5", fontSize: 12 }}>
+                              {timeframe} — {count.toLocaleString("fa-IR")} کندل ثبت‌شده
+                              <input
+                                type="file"
+                                accept=".csv,text/csv"
+                                disabled={busy}
+                                onChange={(event) => setReplayFiles((current) => ({
+                                  ...current,
+                                  [fileKey]: event.target.files?.[0] ?? null,
+                                }))}
+                                style={{ ...inputStyle, fontSize: 12 }}
+                              />
+                              {replayFiles[fileKey] && (
+                                <span style={{ display: "block", color: "#91a1bb", marginTop: 4 }}>
+                                  {replayFiles[fileKey]?.name}
+                                </span>
+                              )}
+                            </label>
+                            <button
+                              type="button"
+                              disabled={busy || !replayFiles[fileKey]}
+                              onClick={() => uploadReplayDataset(item.id, timeframe)}
+                              style={actionStyle}
+                            >
+                              بارگذاری {timeframe}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                   <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
                     <button disabled={busy} onClick={() => reviewChallenge(item.id, "approve")} style={actionStyle}>تأیید و انتشار</button>
