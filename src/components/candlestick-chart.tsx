@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 type CandlePoint = { time: string; open: string; high: string; low: string; close: string; volume?: string | null };
-type TradeOverlay = { id: string; side: "LONG" | "SHORT"; entryPrice: string; stopLoss: string | null; takeProfit: string | null; quantity?: string };
+type TradeOverlay = { id: string; side: "LONG" | "SHORT"; entryPrice: string; stopLoss: string | null; takeProfit: string | null; quantity?: string; unrealizedPnl?: string | null };
 type DrawTool = "cursor" | "sl" | "tp" | "risk-reward" | "trendline" | "horizontal-line" | "measure";
 type ChartDrawing = { id: string; kind: "trendline" | "horizontal-line"; start: { time: string; price: number }; end: { time: string; price: number } };
 
@@ -476,6 +476,25 @@ export default function CandlestickChart({
           {hoveredCandle.volume != null && <span>حجم: <b>{hoveredCandle.volume}</b></span>}
         </div>
       )}
+      {trades.length > 0 && (() => {
+        const mark = candles.length ? Number(candles[candles.length - 1].close) : null;
+        if (mark === null || !Number.isFinite(mark)) return null;
+        return <div style={{ display: "grid", gap: 7, margin: "0 2px 9px", direction: "rtl" }}>
+          {trades.map((trade) => {
+            const slDistance = trade.stopLoss ? Math.abs(mark - Number(trade.stopLoss)) : null;
+            const tpDistance = trade.takeProfit ? Math.abs(mark - Number(trade.takeProfit)) : null;
+            const pnl = trade.unrealizedPnl == null ? null : Number(trade.unrealizedPnl);
+            return <div key={trade.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 15px", padding: "9px 10px", borderRadius: 8, background: "#111e32", border: "1px solid #293b56", color: "#b8c9df", fontSize: 11 }}>
+              <strong style={{ color: trade.side === "LONG" ? colors.up : colors.down }}>{trade.side === "LONG" ? "موقعیت خرید" : "موقعیت فروش"} · {trade.quantity ?? "—"}</strong>
+              <span>قیمت مرجع: <b style={{ color: "#e3ecfa" }}>{mark.toFixed(5)}</b></span>
+              <span>سود/زیان شناور: <b style={{ color: pnl === null ? "#b8c9df" : pnl >= 0 ? colors.up : colors.down }}>{pnl === null ? "—" : pnl.toFixed(2)}</b></span>
+              <span>فاصله تا SL: <b style={{ color: colors.sl }}>{slDistance === null ? "تنظیم نشده" : slDistance.toFixed(5)}</b></span>
+              <span>فاصله تا TP: <b style={{ color: colors.tp }}>{tpDistance === null ? "تنظیم نشده" : tpDistance.toFixed(5)}</b></span>
+            </div>;
+          })}
+          <div style={{ color: "#71839f", fontSize: 10 }}>قیمت مرجع از آخرین کندل آشکارشدهٔ Replay است؛ جابه‌جایی در تاریخچهٔ نمودار آن را تغییر نمی‌دهد. سود/زیان از پاسخ سرور دریافت می‌شود.</div>
+        </div>;
+      })()}
       {entry !== null && stopLoss && takeProfit && (() => { const sl = Number(stopLoss), tp = Number(takeProfit); const risk = side === "LONG" ? entry - sl : sl - entry; const reward = side === "LONG" ? tp - entry : entry - tp; if (![sl, tp, risk, reward].every(Number.isFinite) || risk <= 0 || reward <= 0) return null; return <div style={{ color: "#b8c9df", fontSize: 11, padding: "0 6px 7px", direction: "rtl" }}>نسبت ریسک به بازده بر اساس بسته‌شدن آخرین کندل قابل مشاهده: <strong style={{ color: "#43d6a4" }}>1 : {(reward / risk).toFixed(2)}</strong> · ریسک قیمتی {risk.toFixed(5)} · بازده بالقوه {reward.toFixed(5)}</div>; })()}
       {measurement && (() => { const delta = measurement.end.price - measurement.start.price; const pct = measurement.start.price ? delta / measurement.start.price * 100 : 0; const a = new Date(measurement.start.time).getTime(), b = new Date(measurement.end.time).getTime(); const startIndex = candles.findIndex(c => c.time === measurement.start.time); const endIndex = candles.findIndex(c => c.time === measurement.end.time); const bars = startIndex >= 0 && endIndex >= 0 ? endIndex - startIndex : 0; return <div style={{ color: "#f4d06f", fontSize: 11, padding: "0 6px 6px", direction: "rtl" }}>اندازه‌گیری: تغییر {priceScaleHidden ? "شاخص نسبی" : "قیمت"} {delta >= 0 ? "+" : ""}{delta.toFixed(5)}{priceScaleHidden ? "" : ` (${pct >= 0 ? "+" : ""}{pct.toFixed(2)}٪)`} · اختلاف {Math.abs(bars)} کندل · فاصلهٔ زمانی {Math.abs(b - a) >= 3600000 ? (Math.abs(b - a) / 3600000).toFixed(2) + " ساعت" : (Math.abs(b - a) / 60000).toFixed(0) + " دقیقه"} <button type="button" onClick={() => setMeasurement(null)} style={{ marginInlineStart: 8, color: "#f4d06f", background: "transparent", border: 0, cursor: "pointer" }}>پاک‌کردن</button></div>; })()}
       <canvas ref={canvasRef} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={() => { setCrosshair(null); setHoveredCandleTime(null); }} onWheel={(event) => { event.preventDefault(); if (event.shiftKey) setPriceZoom(v => Math.max(0.25, Math.min(8, Number((v * (event.deltaY > 0 ? 0.9 : 1.1)).toFixed(3))))); else setVisibleCount(v => Math.max(12, Math.min(250, v + (event.deltaY > 0 ? 5 : -5)))); }} style={{ display: "block", maxWidth: "100%", cursor: tool === "cursor" ? "crosshair" : "copy", touchAction: "none" }} aria-label="نمودار کندل تعاملی با ابزارهای رسم حد ضرر و حد سود" />
