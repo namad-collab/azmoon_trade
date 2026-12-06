@@ -207,6 +207,15 @@ export default function CandlestickChart({
       line(Number(t.entryPrice), colors.entry, t.side);
       if (t.stopLoss) line(Number(t.stopLoss), colors.sl, "SL");
       if (t.takeProfit) line(Number(t.takeProfit), colors.tp, "TP");
+      const openedIndex = t.openedAt ? visible.findIndex((candle) => candle.time === t.openedAt) : -1;
+      if (openedIndex >= 0 && t.stopLoss && t.takeProfit) {
+        const xStart = left + slot * (openedIndex + 0.5);
+        const yEntry = y(Number(t.entryPrice)), ySl = y(Number(t.stopLoss)), yTp = y(Number(t.takeProfit));
+        ctx.globalAlpha = 0.13;
+        ctx.fillStyle = colors.sl; ctx.fillRect(xStart, Math.min(yEntry, ySl), Math.max(0, plotRight - xStart), Math.abs(yEntry - ySl));
+        ctx.fillStyle = colors.tp; ctx.fillRect(xStart, Math.min(yEntry, yTp), Math.max(0, plotRight - xStart), Math.abs(yEntry - yTp));
+        ctx.globalAlpha = 1;
+      }
     });
 
     if (entry !== null) {
@@ -442,7 +451,7 @@ export default function CandlestickChart({
   }
 
   return (
-    <div ref={wrapRef} style={{ background: colors.bg, border: "1px solid #263650", borderRadius: 12, padding: 8, overflow: "hidden" }}>
+    <div ref={wrapRef} style={{ background: colors.bg, border: "1px solid #263650", borderRadius: 12, padding: 8, overflow: "hidden", position: "relative" }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "5px 5px 10px" }}>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {onReplayStep && <button type="button" disabled={replayDisabled || isPlaying} onClick={onReplayStep} style={{ background: "#28518b", color: "#fff", border: 0, borderRadius: 7, padding: "7px 10px", cursor: "pointer", fontSize: 11 }}>＋ کندل بعدی</button>}
@@ -497,7 +506,6 @@ export default function CandlestickChart({
           <span>بیشینه: <b style={{ color: colors.up }}>{hoveredCandle.high}</b></span>
           <span>کمینه: <b style={{ color: colors.down }}>{hoveredCandle.low}</b></span>
           <span>بسته‌شدن: <b>{hoveredCandle.close}</b></span>
-          {hoveredCandle.volume != null && <span>حجم: <b>{hoveredCandle.volume}</b></span>}
         </div>
       )}
       {trades.length > 0 && (() => {
