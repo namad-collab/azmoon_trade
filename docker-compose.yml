@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: azmoon_trade
+      POSTGRES_USER: azmoon
+      POSTGRES_PASSWORD: azmoon_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - azmoon_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U azmoon -d azmoon_trade"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  azmoon_postgres:
