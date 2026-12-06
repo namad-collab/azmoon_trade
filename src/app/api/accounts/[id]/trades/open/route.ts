@@ -10,6 +10,7 @@ import { calculateAccountSnapshot } from "@/lib/simulation-engine.js";
 import { evaluateChallengeRisk } from "@/lib/risk-math.js";
 import { calculateTradePnl } from "@/lib/trade-math.js";
 import { normalizePriceForHiddenScale } from "@/lib/price-display.js";
+import { validateProtectiveOrderLevels } from "@/lib/protective-orders.js";
 
 const schema = z.object({
   side: z.enum(["LONG", "SHORT"]),
@@ -121,13 +122,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       const entryPrice = mark.close.toString();
       const stopLoss = parsed.data.stopLoss ?? null;
       const takeProfit = parsed.data.takeProfit ?? null;
-      const stopLossValue = stopLoss === null ? null : Number(stopLoss);
-      const takeProfitValue = takeProfit === null ? null : Number(takeProfit);
-      const entryValue = Number(entryPrice);
-      if (
-        (stopLossValue !== null && (!Number.isFinite(stopLossValue) || stopLossValue <= 0 || (parsed.data.side === "LONG" ? stopLossValue >= entryValue : stopLossValue <= entryValue))) ||
-        (takeProfitValue !== null && (!Number.isFinite(takeProfitValue) || takeProfitValue <= 0 || (parsed.data.side === "LONG" ? takeProfitValue <= entryValue : takeProfitValue >= entryValue)))
-      ) {
+      try {
+        validateProtectiveOrderLevels({ side: parsed.data.side, entryPrice, stopLoss, takeProfit });
+      } catch {
         return { error: "حد ضرر و حد سود باید در سمت صحیح قیمت ورود قرار بگیرند.", status: 400 as const };
       }
 
