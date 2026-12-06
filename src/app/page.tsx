@@ -129,6 +129,8 @@ export default function Home() {
   const [quantity, setQuantity] = useState("1");
   const [stopLoss, setStopLoss] = useState("");
   const [takeProfit, setTakeProfit] = useState("");
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [replaySpeed, setReplaySpeed] = useState(1000);
   const [leaderboardId, setLeaderboardId] = useState("");
   const [leaderboardTitle, setLeaderboardTitle] = useState("");
   const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
@@ -233,6 +235,12 @@ export default function Home() {
     return () => { active = false; };
   }, [accountId]);
 
+  useEffect(() => {
+    if (!isPlaying || !accountId || account?.status !== "ACTIVE" || busy) return;
+    const timer = window.setTimeout(() => { void advanceReplay(); }, replaySpeed);
+    return () => window.clearTimeout(timer);
+  }, [isPlaying, accountId, account?.status, busy, candles.length, replaySpeed]);
+
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -302,6 +310,7 @@ export default function Home() {
         setNotice(data.triggeredOrders.map((item) => (item.reason === "STOP_LOSS" ? "حد ضرر" : "حد سود") + " فعال شد؛ خروج " + item.exitPrice + "، نتیجه " + item.realizedPnl).join(" | "));
       }
     } catch (err) {
+      setIsPlaying(false);
       setError(err instanceof Error ? err.message : "دریافت کندل انجام نشد.");
     } finally {
       setBusy(false);
@@ -579,8 +588,17 @@ export default function Home() {
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
-                  <button onClick={advanceReplay} disabled={busy || account?.status !== "ACTIVE"} style={buttonStyle}>دریافت کندل بعدی</button>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 16 }}>
+                  <button onClick={advanceReplay} disabled={busy || isPlaying || account?.status !== "ACTIVE"} style={buttonStyle}>یک کندل جلو</button>
+                  <button onClick={() => setIsPlaying((value) => !value)} disabled={account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: isPlaying ? "#8b3947" : "#16866b" }}>{isPlaying ? "توقف Replay" : "پخش Replay"}</button>
+                  <label style={{ color: "#a9b8d0", fontSize: 12 }}>سرعت
+                    <select value={replaySpeed} onChange={(event) => setReplaySpeed(Number(event.target.value))} disabled={isPlaying} style={{ ...inputStyle, width: 110, marginTop: 0, marginRight: 6 }}>
+                      <option value={500}>2x</option>
+                      <option value={1000}>1x</option>
+                      <option value={2000}>0.5x</option>
+                      <option value={4000}>0.25x</option>
+                    </select>
+                  </label>
                   <button onClick={finalizeAccount} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#72512a" }}>نهایی‌سازی آزمون</button>
                   {display && <span style={{ color: "#91a1bb", alignSelf: "center", fontSize: 13 }}>{display.symbol ?? "نماد مخفی"} / {display.timeframe ?? "تایم‌فریم مخفی"}{display.priceScaleHidden ? " / شاخص نسبی قیمت (مبنا ۱۰۰)" : ""}</span>}
                 </div>
