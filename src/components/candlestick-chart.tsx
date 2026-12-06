@@ -86,6 +86,10 @@ export default function CandlestickChart({
   const entry = candles.length ? Number(candles[candles.length - 1].close) : null;
 
   useEffect(() => {
+    setOffset(0);
+  }, [drawingScope]);
+
+  useEffect(() => {
     if (!drawingScope) return;
     loadedDrawingScope.current = null;
     skipDrawingSave.current = true;
