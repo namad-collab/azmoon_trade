@@ -63,6 +63,8 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
       side: trade.side,
       quantity: trade.quantity.toString(),
       entryPrice: challenge.hidePriceScale && referencePrice ? normalizePriceForHiddenScale(trade.entryPrice.toString(), referencePrice) : trade.entryPrice.toString(),
+      stopLoss: trade.stopLoss === null ? null : challenge.hidePriceScale && referencePrice ? normalizePriceForHiddenScale(trade.stopLoss.toString(), referencePrice) : trade.stopLoss.toString(),
+      takeProfit: trade.takeProfit === null ? null : challenge.hidePriceScale && referencePrice ? normalizePriceForHiddenScale(trade.takeProfit.toString(), referencePrice) : trade.takeProfit.toString(),
       exitPrice: trade.exitPrice === null ? null : challenge.hidePriceScale && referencePrice ? normalizePriceForHiddenScale(trade.exitPrice.toString(), referencePrice) : trade.exitPrice.toString(),
       status: trade.status,
       realizedPnl: trade.realizedPnl?.toString() ?? null,
