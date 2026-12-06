@@ -140,6 +140,25 @@ export default function OrganizerReports() {
                 ))}
               </tbody>
             </table>
+          <div style={{ marginTop: 16, background: "#0b1324", borderRadius: 10, padding: 12 }}>
+            <strong>منحنی Equity شرکت‌کننده</strong>
+            <select value={equityParticipant} onChange={(event) => setEquityParticipant(event.target.value)} style={{ marginInlineStart: 10, background: "#121b30", color: "#eef3ff", padding: 7, borderRadius: 7 }}>
+              {report.participants.map((item) => <option key={item.email} value={item.email}>{item.displayName}</option>)}
+            </select>
+            {(() => {
+              const points = report.participants.find((item) => item.email === equityParticipant)?.equityCurve ?? [];
+              const values = points.map((point) => Number(point.equity));
+              const min = values.length ? Math.min(...values) : 0;
+              const max = values.length ? Math.max(...values) : 1;
+              const range = max - min || 1;
+              const line = values.map((value, index) => ((index / Math.max(1, values.length - 1)) * 600) + "," + (150 - ((value - min) / range) * 125)).join(" ");
+              return points.length ? <svg viewBox="0 0 600 170" style={{ width: "100%", height: "auto" }} role="img" aria-label="منحنی Equity"><line x1="0" y1="150" x2="600" y2="150" stroke="#34435e" /><polyline points={line} fill="none" stroke="#55a6ff" strokeWidth="2.5" /></svg> : <p style={{ color: "#91a1bb", fontSize: 12 }}>هنوز معامله بسته‌شده‌ای وجود ندارد.</p>;
+            })()}
+          </div>
+          <div style={{ marginTop: 12, background: "#0b1324", borderRadius: 10, padding: 12 }}>
+            <strong>جزئیات تخلفات</strong>
+            {report.participants.filter((item) => violationFilter === "ALL" || item.violationCount > 0).flatMap((item) => item.violations.map((violation, index) => <div key={item.email + index} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: 7, borderBottom: "1px solid #25324b", fontSize: 11 }}><span>{item.displayName} — {violation.rule}</span><span style={{ color: "#91a1bb" }}>{new Date(violation.at).toLocaleString("fa-IR")}</span></div>))}
+          </div>
           </div>
         </div>
       )}
