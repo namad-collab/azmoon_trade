@@ -25,5 +25,25 @@ export async function GET() {
     orderBy: { createdAt: "asc" },
     take: 100,
   });
-  return NextResponse.json({ challenges });
+
+  const datasetRows = challenges.length === 0 ? [] : await prisma.challengeReplayCandle.groupBy({
+    by: ["challengeId", "timeframe"],
+    where: { challengeId: { in: challenges.map((challenge) => challenge.id) } },
+    _count: { _all: true },
+  });
+  const datasetCounts = new Map(
+    datasetRows.map((row) => [row.challengeId + ":" + row.timeframe, row._count._all]),
+  );
+
+  return NextResponse.json({
+    challenges: challenges.map((challenge) => ({
+      ...challenge,
+      datasetCounts: Object.fromEntries(
+        challenge.allowedTimeframes.map((timeframe) => [
+          timeframe,
+          datasetCounts.get(challenge.id + ":" + timeframe) ?? 0,
+        ]),
+      ),
+    })),
+  });
 }
