@@ -436,6 +436,22 @@ export default function CandlestickChart({
           <button type="button" onClick={() => { setOffset(0); setVisibleCount(60); setPriceZoom(1); }} style={{ background: "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "5px 9px", fontSize: 11 }}>آخرین قیمت</button>
         </div>
       </div>
+      {candles.length > visibleCount && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 6px 8px", direction: "rtl" }}>
+          <span style={{ color: colors.text, fontSize: 10, whiteSpace: "nowrap" }}>قدیمی‌تر</span>
+          <input
+            aria-label="جابجایی در تاریخچه کندل‌های آشکارشده"
+            type="range"
+            min={0}
+            max={Math.max(0, candles.length - 1)}
+            value={offset}
+            onChange={(event) => setOffset(Number(event.target.value))}
+            style={{ flex: 1, minWidth: 70, accentColor: "#6da8ff", cursor: "pointer" }}
+          />
+          <span style={{ color: colors.text, fontSize: 10, whiteSpace: "nowrap" }}>جدیدتر</span>
+          <span style={{ color: "#b8c9df", fontSize: 10, minWidth: 74, textAlign: "left" }}>{offset === 0 ? "انتهای Replay" : `${offset} کندل عقب`}</span>
+        </div>
+      )}
       {tool !== "cursor" && <div style={{ color: "#e6c27b", fontSize: 11, padding: "0 6px 6px" }}>{tool === "risk-reward" ? rrFirst === null ? "روی نمودار قیمت حد ضرر را انتخاب کنید؛ سپس قیمت حد سود را انتخاب کنید." : "اکنون قیمت حد سود را انتخاب کنید." : tool === "measure" ? measureAnchor ? "نقطهٔ دوم اندازه‌گیری را انتخاب کنید." : "نقطهٔ شروع اندازه‌گیری را انتخاب کنید." : tool === "trendline" ? drawingAnchor ? "نقطهٔ دوم خط روند را انتخاب کنید." : "نقطهٔ اول خط روند را انتخاب کنید." : tool === "horizontal-line" ? "برای ثبت سطح افقی روی قیمت دلخواه کلیک کنید." : "روی نمودار کلیک کنید تا سطح انتخاب‌شده ثبت شود."}</div>}
       {entry !== null && stopLoss && takeProfit && (() => { const sl = Number(stopLoss), tp = Number(takeProfit); const risk = side === "LONG" ? entry - sl : sl - entry; const reward = side === "LONG" ? tp - entry : entry - tp; if (![sl, tp, risk, reward].every(Number.isFinite) || risk <= 0 || reward <= 0) return null; return <div style={{ color: "#b8c9df", fontSize: 11, padding: "0 6px 7px", direction: "rtl" }}>نسبت ریسک به بازده بر اساس بسته‌شدن آخرین کندل قابل مشاهده: <strong style={{ color: "#43d6a4" }}>1 : {(reward / risk).toFixed(2)}</strong> · ریسک قیمتی {risk.toFixed(5)} · بازده بالقوه {reward.toFixed(5)}</div>; })()}
       {measurement && (() => { const delta = measurement.end.price - measurement.start.price; const pct = measurement.start.price ? delta / measurement.start.price * 100 : 0; const a = new Date(measurement.start.time).getTime(), b = new Date(measurement.end.time).getTime(); const startIndex = candles.findIndex(c => c.time === measurement.start.time); const endIndex = candles.findIndex(c => c.time === measurement.end.time); const bars = startIndex >= 0 && endIndex >= 0 ? endIndex - startIndex : 0; return <div style={{ color: "#f4d06f", fontSize: 11, padding: "0 6px 6px", direction: "rtl" }}>اندازه‌گیری: تغییر {priceScaleHidden ? "شاخص نسبی" : "قیمت"} {delta >= 0 ? "+" : ""}{delta.toFixed(5)}{priceScaleHidden ? "" : ` (${pct >= 0 ? "+" : ""}{pct.toFixed(2)}٪)`} · اختلاف {Math.abs(bars)} کندل · فاصلهٔ زمانی {Math.abs(b - a) >= 3600000 ? (Math.abs(b - a) / 3600000).toFixed(2) + " ساعت" : (Math.abs(b - a) / 60000).toFixed(0) + " دقیقه"} <button type="button" onClick={() => setMeasurement(null)} style={{ marginInlineStart: 8, color: "#f4d06f", background: "transparent", border: 0, cursor: "pointer" }}>پاک‌کردن</button></div>; })()}
