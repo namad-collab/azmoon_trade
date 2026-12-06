@@ -116,7 +116,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           remainingOpenTrades.push(trade);
           continue;
         }
-        const { reason, exitPrice, ambiguousIntrabarResolution } = resolution;
+        const reason = resolution.reason as "STOP_LOSS" | "TAKE_PROFIT";
+        const { exitPrice, ambiguousIntrabarResolution } = resolution;
         const realizedPnl = calculateTradePnl({
           side: trade.side,
           entryPrice: trade.entryPrice.toString(),
