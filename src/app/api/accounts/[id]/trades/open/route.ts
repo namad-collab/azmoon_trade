@@ -14,7 +14,8 @@ import { validateProtectiveOrderLevels } from "@/lib/protective-orders.js";
 
 const schema = z.object({
   side: z.enum(["LONG", "SHORT"]),
-  quantity: z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:[.][0-9]{1,6})?$/),
+  quantity: z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:[.][0-9]{1,6})?$/).optional(),
+  riskPercent: z.string().regex(/^(?:0|[1-9][0-9]{0,2})(?:[.][0-9]{1,4})?$/).nullable().optional(),
   stopLoss: z.string().regex(/^(?:0|[1-9][0-9]{0,9})(?:[.][0-9]{1,10})?$/).optional().nullable(),
   takeProfit: z.string().regex(/^(?:0|[1-9][0-9]{0,9})(?:[.][0-9]{1,10})?$/).optional().nullable(),
 });
@@ -84,12 +85,32 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         markPrice: mark.close.toString(),
       });
 
-      // Validate quantity/precision and ensure the server-provided replay price is usable.
+      const stopLoss = parsed.data.stopLoss ?? null;
+      const takeProfit = parsed.data.takeProfit ?? null;
+      let quantity = parsed.data.quantity ?? "1";
+      if (parsed.data.riskPercent) {
+        if (!stopLoss) return { error: "برای محاسبه حجم بر اساس درصد اکوییتی، حد ضرر لازم است.", status: 400 as const };
+        const distance = new Prisma.Decimal(mark.close.toString()).minus(stopLoss).abs();
+        if (distance.lte(0) || new Prisma.Decimal(parsed.data.riskPercent).lte(0)) {
+          return { error: "درصد ریسک و فاصله حد ضرر باید بزرگ‌تر از صفر باشند.", status: 400 as const };
+        }
+        quantity = new Prisma.Decimal(snapshot.equity)
+          .mul(parsed.data.riskPercent)
+          .div(100)
+          .div(distance)
+          .toDecimalPlaces(6, Prisma.Decimal.ROUND_DOWN)
+          .toFixed(6);
+        if (new Prisma.Decimal(quantity).lte(0)) {
+          return { error: "حجم محاسبه‌شده کمتر از دقت مجاز سامانه است؛ درصد ریسک یا فاصله حد ضرر را تغییر دهید.", status: 400 as const };
+        }
+      }
+
+      // Validate server-derived quantity and the server-provided replay price.
       calculateTradePnl({
         side: parsed.data.side,
         entryPrice: mark.close.toString(),
         markPrice: mark.close.toString(),
-        quantity: parsed.data.quantity,
+        quantity,
       });
 
       const risk = evaluateChallengeRisk({
@@ -120,8 +141,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       }
 
       const entryPrice = mark.close.toString();
-      const stopLoss = parsed.data.stopLoss ?? null;
-      const takeProfit = parsed.data.takeProfit ?? null;
       try {
         validateProtectiveOrderLevels({ side: parsed.data.side, entryPrice, stopLoss, takeProfit });
       } catch {
@@ -134,7 +153,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           symbol: account.replaySymbol ?? challenge.symbol,
           timeframe: account.replayTimeframe,
           side: parsed.data.side,
-          quantity: parsed.data.quantity,
+          quantity,
           entryPrice: mark.close,
           stopLoss,
           takeProfit,
@@ -149,7 +168,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           tradeId: trade.id,
           actorUserId: user.id,
           eventType: "OPENED",
-          payload: { entryPrice: mark.close.toString(), quantity: parsed.data.quantity, side: parsed.data.side, stopLoss, takeProfit, execution: "LAST_VISIBLE_CANDLE_CLOSE" },
+          payload: { entryPrice: mark.close.toString(), quantity, side: parsed.data.side, stopLoss, takeProfit, riskPercent: parsed.data.riskPercent ?? null, execution: "LAST_VISIBLE_CANDLE_CLOSE" },
         },
       });
       await tx.auditLog.create({
