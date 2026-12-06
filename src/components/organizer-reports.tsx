@@ -149,6 +149,7 @@ export default function OrganizerReports() {
                 ))}
               </tbody>
             </table>
+          </div>
           <div style={{ marginTop: 16, background: "#0b1324", borderRadius: 10, padding: 12 }}>
             <strong>منحنی Equity شرکت‌کننده</strong>
             <select value={equityParticipant} onChange={(event) => setEquityParticipant(event.target.value)} style={{ marginInlineStart: 10, background: "#121b30", color: "#eef3ff", padding: 7, borderRadius: 7 }}>
@@ -167,7 +168,6 @@ export default function OrganizerReports() {
           <div style={{ marginTop: 12, background: "#0b1324", borderRadius: 10, padding: 12 }}>
             <strong>جزئیات تخلفات</strong>
             {report.participants.filter((item) => violationFilter === "ALL" || item.violationCount > 0).flatMap((item) => item.violations.map((violation, index) => <div key={item.email + index} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: 7, borderBottom: "1px solid #25324b", fontSize: 11 }}><span>{item.displayName} — {violation.rule}</span><span style={{ color: "#91a1bb" }}>{new Date(violation.at).toLocaleString("fa-IR")}</span></div>))}
-          </div>
           </div>
         </div>
       )}
