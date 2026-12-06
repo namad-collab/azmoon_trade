@@ -326,7 +326,7 @@ export default function Home() {
       if (accountId !== requestedAccountId) return;
       const tradeData = await api<{ account: Account; trades: Trade[] }>(`/api/accounts/${requestedAccountId}/trades`);
       if (accountId !== requestedAccountId) return;
-      setCandles((current) => [...current, data.candle].slice(-40));
+      setCandles((current) => [...current, data.candle].slice(-1000));
       setAccount(tradeData.account);
       setTrades(tradeData.trades);
       setRisk(data.risk);
