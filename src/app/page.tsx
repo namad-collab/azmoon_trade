@@ -129,6 +129,7 @@ export default function Home() {
   const [quantity, setQuantity] = useState("1");
   const [stopLoss, setStopLoss] = useState("");
   const [takeProfit, setTakeProfit] = useState("");
+  const [protectionDrafts, setProtectionDrafts] = useState<Record<string, { stopLoss: string; takeProfit: string }>>({});
   const [isPlaying, setIsPlaying] = useState(false);
   const [replaySpeed, setReplaySpeed] = useState(1000);
   const [leaderboardId, setLeaderboardId] = useState("");
@@ -351,6 +352,26 @@ export default function Home() {
       setNotice("موقعیت بسته شد.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "بستن موقعیت انجام نشد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveTradeProtection(trade: Trade) {
+    if (!accountId) return;
+    const draft = protectionDrafts[trade.id] ?? { stopLoss: trade.stopLoss ?? "", takeProfit: trade.takeProfit ?? "" };
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/accounts/${accountId}/trades/${trade.id}/protection`, {
+        method: "PATCH",
+        body: JSON.stringify({ stopLoss: draft.stopLoss.trim() || null, takeProfit: draft.takeProfit.trim() || null }),
+      });
+      await refreshTrades();
+      setProtectionDrafts((current) => { const next = { ...current }; delete next[trade.id]; return next; });
+      setNotice("حد ضرر و حد سود موقعیت به‌روزرسانی شد.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "به‌روزرسانی سطوح حفاظتی انجام نشد.");
     } finally {
       setBusy(false);
     }
@@ -680,7 +701,20 @@ export default function Home() {
                             <div style={{ color: "#a9b8d0", fontSize: 12, marginTop: 4 }}>SL: {trade.stopLoss ?? "—"} | TP: {trade.takeProfit ?? "—"}</div>
                             <div style={{ color: "#a9b8d0", fontSize: 12, marginTop: 4 }}>سود/زیان: {trade.status === "OPEN" ? trade.unrealizedPnl ?? "—" : trade.realizedPnl ?? "—"}</div>
                             {trade.status === "OPEN" && (
-                              <button onClick={() => closeTrade(trade.id)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#8b3947", padding: "7px 11px", marginTop: 8 }}>بستن موقعیت</button>
+                              <div style={{ display: "grid", gap: 8, marginTop: 9 }}>
+                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                                  <label style={{ color: "#a9b8d0", fontSize: 11 }}>حد ضرر
+                                    <input inputMode="decimal" value={(protectionDrafts[trade.id]?.stopLoss ?? trade.stopLoss ?? "")} onChange={(event) => setProtectionDrafts((current) => ({ ...current, [trade.id]: { stopLoss: event.target.value, takeProfit: current[trade.id]?.takeProfit ?? trade.takeProfit ?? "" } }))} style={{ ...inputStyle, padding: "8px 9px" }} />
+                                  </label>
+                                  <label style={{ color: "#a9b8d0", fontSize: 11 }}>حد سود
+                                    <input inputMode="decimal" value={(protectionDrafts[trade.id]?.takeProfit ?? trade.takeProfit ?? "")} onChange={(event) => setProtectionDrafts((current) => ({ ...current, [trade.id]: { stopLoss: current[trade.id]?.stopLoss ?? trade.stopLoss ?? "", takeProfit: event.target.value } }))} style={{ ...inputStyle, padding: "8px 9px" }} />
+                                  </label>
+                                </div>
+                                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                                  <button type="button" onClick={() => saveTradeProtection(trade)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#28518b", padding: "7px 11px" }}>ذخیره SL/TP</button>
+                                  <button type="button" onClick={() => closeTrade(trade.id)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#8b3947", padding: "7px 11px" }}>بستن موقعیت</button>
+                                </div>
+                              </div>
                             )}
                           </div>
                         ))}
