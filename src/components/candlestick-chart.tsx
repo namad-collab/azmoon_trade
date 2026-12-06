@@ -28,7 +28,7 @@ export default function CandlestickChart({
   const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
   const [rrFirst, setRrFirst] = useState<number | null>(null);
   const [size, setSize] = useState({ width: 900, height: 460 });
-  const drag = useRef<{ x: number; offset: number } | null>(null);
+  const drag = useRef<{ kind: "pan"; x: number; offset: number } | { kind: "level"; level: "sl" | "tp" } | null>(null);
 
   const visible = useMemo(() => {
     const end = Math.max(0, candles.length - offset);
@@ -159,7 +159,24 @@ export default function CandlestickChart({
   }
 
   function handlePointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
-    if (tool === "cursor") { drag.current = { x: event.clientX, offset }; event.currentTarget.setPointerCapture(event.pointerId); return; }
+    if (tool === "cursor") {
+      const currentPrice = priceAt(event.clientY);
+      const nearbyPrice = priceAt(event.clientY + 10);
+      const tolerance = currentPrice !== null && nearbyPrice !== null ? Math.abs(currentPrice - nearbyPrice) * 1.5 : 0;
+      const sl = Number(stopLoss), tp = Number(takeProfit);
+      const slHit = Boolean(stopLoss) && currentPrice !== null && Math.abs(currentPrice - sl) <= tolerance;
+      const tpHit = Boolean(takeProfit) && currentPrice !== null && Math.abs(currentPrice - tp) <= tolerance;
+      if (slHit || tpHit) {
+        const level = slHit && tpHit
+          ? Math.abs(currentPrice! - sl) <= Math.abs(currentPrice! - tp) ? "sl" : "tp"
+          : slHit ? "sl" : "tp";
+        drag.current = { kind: "level", level };
+      } else {
+        drag.current = { kind: "pan", x: event.clientX, offset };
+      }
+      event.currentTarget.setPointerCapture(event.pointerId);
+      return;
+    }
     const price = priceAt(event.clientY);
     if (price === null || price <= 0) return;
     const value = price.toFixed(5);
@@ -174,9 +191,15 @@ export default function CandlestickChart({
   function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     setCrosshair({ x: event.clientX - rect.left, y: event.clientY - rect.top });
-    if (drag.current) {
+    if (drag.current?.kind === "pan") {
       const delta = Math.round((event.clientX - drag.current.x) / 9);
       setOffset(Math.max(0, Math.min(Math.max(0, candles.length - 1), drag.current.offset + delta)));
+    } else if (drag.current?.kind === "level") {
+      const price = priceAt(event.clientY);
+      if (price !== null && price > 0) {
+        if (drag.current.level === "sl") onSetStopLoss?.(price.toFixed(5));
+        else onSetTakeProfit?.(price.toFixed(5));
+      }
     }
   }
 
@@ -205,7 +228,7 @@ export default function CandlestickChart({
       <div style={{ display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "center", color: colors.text, fontSize: 11, padding: "7px 0 3px" }}>
         <span style={{ color: colors.up }}>● صعودی</span><span style={{ color: colors.down }}>● نزولی</span><span style={{ color: colors.entry }}>━ ورود</span><span style={{ color: colors.sl }}>━ حد ضرر</span><span style={{ color: colors.tp }}>━ حد سود</span>
       </div>
-      <div style={{ color: "#71839f", fontSize: 10, textAlign: "center", paddingTop: 4 }}>قیمت اجرای سفارش بازار = بسته‌شدن آخرین کندل قابل مشاهده؛ کندل‌های آینده نمایش داده نمی‌شوند.</div>
+      <div style={{ color: "#71839f", fontSize: 10, textAlign: "center", paddingTop: 4 }}>برای جابه‌جایی خطوط SL و TP پیش‌نمایش، روی خط بکشید. قیمت اجرا = بسته‌شدن آخرین کندل قابل مشاهده.</div>
     </div>
   );
 }
