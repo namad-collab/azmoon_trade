@@ -9,6 +9,18 @@ type ChartDrawing = { id: string; kind: "trendline" | "horizontal-line"; start: 
 
 const colors = { bg: "#0b1324", grid: "#23334c", text: "#91a1bb", up: "#20b88a", down: "#e45d6d", entry: "#6da8ff", sl: "#ef6878", tp: "#24c79a" };
 
+function getPriceBounds(values: number[], zoom: number) {
+  const valid = values.filter((value) => Number.isFinite(value) && value > 0);
+  if (!valid.length) return { min: 0, max: 1 };
+  let min = Math.min(...valid), max = Math.max(...valid);
+  const padding = (max - min || max * 0.002 || 1) * 0.08;
+  min = Math.max(Number.MIN_VALUE, min - padding);
+  max += padding;
+  const center = (min + max) / 2;
+  const halfRange = (max - min) / (2 * Math.max(0.25, Math.min(8, zoom)));
+  return { min: Math.max(Number.MIN_VALUE, center - halfRange), max: center + halfRange };
+}
+
 export default function CandlestickChart({
   candles, trades = [], side = "LONG", stopLoss = "", takeProfit = "",
   onSetStopLoss, onSetTakeProfit, onUpdateTradeProtection, drawingScope, priceScaleHidden = false,
@@ -35,6 +47,7 @@ export default function CandlestickChart({
   const loadedDrawingScope = useRef<string | null>(null);
   const skipDrawingSave = useRef(false);
   const [visibleCount, setVisibleCount] = useState(60);
+  const [priceZoom, setPriceZoom] = useState(1);
   const [offset, setOffset] = useState(0);
   const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
   const [rrFirst, setRrFirst] = useState<number | null>(null);
@@ -115,9 +128,8 @@ export default function CandlestickChart({
     const overlays = renderedTrades.flatMap(t => [Number(t.entryPrice), t.stopLoss ? Number(t.stopLoss) : NaN, t.takeProfit ? Number(t.takeProfit) : NaN]);
     const preview = [Number(stopLoss), Number(takeProfit)].filter(v => Number.isFinite(v) && v > 0);
     const values = [...allPrices, ...overlays, ...preview].filter(v => Number.isFinite(v) && v > 0);
-    let min = Math.min(...values), max = Math.max(...values);
-    const pad = (max - min || max * 0.002 || 1) * 0.08;
-    min = Math.max(Number.MIN_VALUE, min - pad); max += pad;
+    const bounds = getPriceBounds(values, priceZoom);
+    const min = bounds.min, max = bounds.max;
     const range = max - min || 1;
     const y = (price: number) => top + (max - price) / range * plotH;
     const slot = plotW / Math.max(visible.length, 1);
@@ -211,7 +223,7 @@ export default function CandlestickChart({
       const price = max - ((crosshair.y - top) / plotH) * range;
       ctx.fillStyle = "#dce7f8"; ctx.fillText(price.toFixed(5), plotRight + 8, crosshair.y - 5);
     }
-  }, [visible, renderedTrades, drawings, selectedDrawingId, measurement, size, stopLoss, takeProfit, side, entry, crosshair]);
+  }, [visible, renderedTrades, drawings, selectedDrawingId, measurement, size, stopLoss, takeProfit, side, entry, crosshair, priceZoom]);
 
   function priceAt(clientY: number) {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -221,8 +233,8 @@ export default function CandlestickChart({
     const overlays = trades.flatMap(t => [Number(t.entryPrice), t.stopLoss ? Number(t.stopLoss) : NaN, t.takeProfit ? Number(t.takeProfit) : NaN]);
     const preview = [Number(stopLoss), Number(takeProfit)].filter(v => Number.isFinite(v) && v > 0);
     const all = [...values, ...overlays, ...preview].filter(v => Number.isFinite(v) && v > 0);
-    let min = Math.min(...all), max = Math.max(...all); const pad = (max - min || max * 0.002 || 1) * 0.08;
-    min = Math.max(Number.MIN_VALUE, min - pad); max += pad;
+    const bounds = getPriceBounds(all, priceZoom);
+    const min = bounds.min, max = bounds.max;
     const y = (clientY - rect.top) * (size.height / rect.height);
     if (y < top || y > plotBottom) return null;
     return max - ((y - top) / (plotBottom - top)) * (max - min);
@@ -248,9 +260,8 @@ export default function CandlestickChart({
       Number(stopLoss), Number(takeProfit),
     ].filter((v) => Number.isFinite(v) && v > 0);
     if (!values.length) return null;
-    let min = Math.min(...values), max = Math.max(...values);
-    const pad = (max - min || max * 0.002 || 1) * 0.08;
-    min = Math.max(Number.MIN_VALUE, min - pad); max += pad;
+    const bounds = getPriceBounds(values, priceZoom);
+    const min = bounds.min, max = bounds.max;
     const px = (clientX - rect.left) * (size.width / rect.width);
     const py = (clientY - rect.top) * (size.height / rect.height);
     if (px < left || px > plotRight || py < top || py > plotBottom) return null;
@@ -419,14 +430,16 @@ export default function CandlestickChart({
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <button type="button" onClick={() => setVisibleCount(v => Math.min(250, v + 10))} style={{ background: "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "5px 9px" }}>−</button>
           <span style={{ color: colors.text, fontSize: 11 }}>{visible.length} کندل</span>
+          <button type="button" title="فشرده‌سازی مقیاس قیمت" onClick={() => setPriceZoom(v => Math.max(0.25, Number((v / 1.2).toFixed(3))))} style={{ background: "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "5px 8px" }}>− قیمت</button>
+          <button type="button" title="بزرگ‌نمایی مقیاس قیمت" onClick={() => setPriceZoom(v => Math.min(8, Number((v * 1.2).toFixed(3))))} style={{ background: "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "5px 8px" }}>+ قیمت</button>
           <button type="button" onClick={() => setVisibleCount(v => Math.max(12, v - 10))} style={{ background: "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "5px 9px" }}>+</button>
-          <button type="button" onClick={() => { setOffset(0); setVisibleCount(60); }} style={{ background: "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "5px 9px", fontSize: 11 }}>آخرین قیمت</button>
+          <button type="button" onClick={() => { setOffset(0); setVisibleCount(60); setPriceZoom(1); }} style={{ background: "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "5px 9px", fontSize: 11 }}>آخرین قیمت</button>
         </div>
       </div>
       {tool !== "cursor" && <div style={{ color: "#e6c27b", fontSize: 11, padding: "0 6px 6px" }}>{tool === "risk-reward" ? rrFirst === null ? "روی نمودار قیمت حد ضرر را انتخاب کنید؛ سپس قیمت حد سود را انتخاب کنید." : "اکنون قیمت حد سود را انتخاب کنید." : tool === "measure" ? measureAnchor ? "نقطهٔ دوم اندازه‌گیری را انتخاب کنید." : "نقطهٔ شروع اندازه‌گیری را انتخاب کنید." : tool === "trendline" ? drawingAnchor ? "نقطهٔ دوم خط روند را انتخاب کنید." : "نقطهٔ اول خط روند را انتخاب کنید." : tool === "horizontal-line" ? "برای ثبت سطح افقی روی قیمت دلخواه کلیک کنید." : "روی نمودار کلیک کنید تا سطح انتخاب‌شده ثبت شود."}</div>}
       {entry !== null && stopLoss && takeProfit && (() => { const sl = Number(stopLoss), tp = Number(takeProfit); const risk = side === "LONG" ? entry - sl : sl - entry; const reward = side === "LONG" ? tp - entry : entry - tp; if (![sl, tp, risk, reward].every(Number.isFinite) || risk <= 0 || reward <= 0) return null; return <div style={{ color: "#b8c9df", fontSize: 11, padding: "0 6px 7px", direction: "rtl" }}>نسبت ریسک به بازده بر اساس بسته‌شدن آخرین کندل قابل مشاهده: <strong style={{ color: "#43d6a4" }}>1 : {(reward / risk).toFixed(2)}</strong> · ریسک قیمتی {risk.toFixed(5)} · بازده بالقوه {reward.toFixed(5)}</div>; })()}
       {measurement && (() => { const delta = measurement.end.price - measurement.start.price; const pct = measurement.start.price ? delta / measurement.start.price * 100 : 0; const a = new Date(measurement.start.time).getTime(), b = new Date(measurement.end.time).getTime(); const startIndex = candles.findIndex(c => c.time === measurement.start.time); const endIndex = candles.findIndex(c => c.time === measurement.end.time); const bars = startIndex >= 0 && endIndex >= 0 ? endIndex - startIndex : 0; return <div style={{ color: "#f4d06f", fontSize: 11, padding: "0 6px 6px", direction: "rtl" }}>اندازه‌گیری: تغییر {priceScaleHidden ? "شاخص نسبی" : "قیمت"} {delta >= 0 ? "+" : ""}{delta.toFixed(5)}{priceScaleHidden ? "" : ` (${pct >= 0 ? "+" : ""}{pct.toFixed(2)}٪)`} · اختلاف {Math.abs(bars)} کندل · فاصلهٔ زمانی {Math.abs(b - a) >= 3600000 ? (Math.abs(b - a) / 3600000).toFixed(2) + " ساعت" : (Math.abs(b - a) / 60000).toFixed(0) + " دقیقه"} <button type="button" onClick={() => setMeasurement(null)} style={{ marginInlineStart: 8, color: "#f4d06f", background: "transparent", border: 0, cursor: "pointer" }}>پاک‌کردن</button></div>; })()}
-      <canvas ref={canvasRef} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={() => { setCrosshair(null); }} onWheel={(event) => { event.preventDefault(); setVisibleCount(v => Math.max(12, Math.min(250, v + (event.deltaY > 0 ? 5 : -5)))); }} style={{ display: "block", maxWidth: "100%", cursor: tool === "cursor" ? "crosshair" : "copy", touchAction: "none" }} aria-label="نمودار کندل تعاملی با ابزارهای رسم حد ضرر و حد سود" />
+      <canvas ref={canvasRef} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={() => { setCrosshair(null); }} onWheel={(event) => { event.preventDefault(); if (event.shiftKey) setPriceZoom(v => Math.max(0.25, Math.min(8, Number((v * (event.deltaY > 0 ? 0.9 : 1.1)).toFixed(3))))); else setVisibleCount(v => Math.max(12, Math.min(250, v + (event.deltaY > 0 ? 5 : -5)))); }} style={{ display: "block", maxWidth: "100%", cursor: tool === "cursor" ? "crosshair" : "copy", touchAction: "none" }} aria-label="نمودار کندل تعاملی با ابزارهای رسم حد ضرر و حد سود" />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "center", color: colors.text, fontSize: 11, padding: "7px 0 3px" }}>
         <span style={{ color: colors.up }}>● صعودی</span><span style={{ color: colors.down }}>● نزولی</span><span style={{ color: colors.entry }}>━ ورود</span><span style={{ color: colors.sl }}>━ حد ضرر</span><span style={{ color: colors.tp }}>━ حد سود</span>
       </div>
