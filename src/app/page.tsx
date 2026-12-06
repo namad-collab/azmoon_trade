@@ -357,6 +357,26 @@ export default function Home() {
     }
   }
 
+  async function updateTradeProtection(tradeId: string, nextStopLoss: string | null, nextTakeProfit: string | null) {
+    if (!accountId) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/accounts/${accountId}/trades/${tradeId}/protection`, {
+        method: "PATCH",
+        body: JSON.stringify({ stopLoss: nextStopLoss, takeProfit: nextTakeProfit }),
+      });
+      await refreshTrades();
+      setProtectionDrafts((current) => { const next = { ...current }; delete next[tradeId]; return next; });
+      setNotice("سطوح حفاظتی موقعیت از روی نمودار ذخیره شد.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "ذخیره تغییرات موقعیت انجام نشد.");
+      await refreshTrades();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveTradeProtection(trade: Trade) {
     if (!accountId) return;
     const draft = protectionDrafts[trade.id] ?? { stopLoss: trade.stopLoss ?? "", takeProfit: trade.takeProfit ?? "" };
@@ -636,7 +656,7 @@ export default function Home() {
 
                 <div style={{ marginTop: 18 }}>
                   <h3>نمودار کندل</h3>
-                  <CandlestickChart candles={candles} trades={trades.filter((trade) => trade.status === "OPEN")} side={side} stopLoss={stopLoss} takeProfit={takeProfit} onSetStopLoss={setStopLoss} onSetTakeProfit={setTakeProfit} />
+                  <CandlestickChart candles={candles} trades={trades.filter((trade) => trade.status === "OPEN")} side={side} stopLoss={stopLoss} takeProfit={takeProfit} onSetStopLoss={setStopLoss} onSetTakeProfit={setTakeProfit} onUpdateTradeProtection={updateTradeProtection} />
                   <h3 style={{ marginTop: 18 }}>جدول کندل‌های اخیر</h3>
                   {candles.length === 0 ? <p style={{ color: "#91a1bb" }}>برای مشاهدهٔ داده‌ها، کندل بعدی را دریافت کنید.</p> : (
                     <div style={{ overflowX: "auto" }}>
