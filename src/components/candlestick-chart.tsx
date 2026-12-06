@@ -121,8 +121,22 @@ export default function CandlestickChart({
     skipDrawingSave.current = true;
     try {
       const raw = window.localStorage.getItem("replay-chart-drawings:" + drawingScope);
-      const parsed = raw ? JSON.parse(raw) : [];
-      setDrawings(Array.isArray(parsed) ? parsed.filter((item) => item && typeof item.id === "string" && (item.kind === "trendline" || item.kind === "horizontal-line") && item.start && item.end && typeof item.start.time === "string" && typeof item.end.time === "string" && Number.isFinite(item.start.price) && Number.isFinite(item.end.price)) : []);
+      let parsed: unknown = raw ? JSON.parse(raw) : null;
+      if (!Array.isArray(parsed)) {
+        const migrated: unknown[] = [];
+        const legacyPrefix = "replay-chart-drawings:" + drawingScope + ":";
+        for (let index = 0; index < window.localStorage.length; index += 1) {
+          const key = window.localStorage.key(index);
+          if (!key?.startsWith(legacyPrefix)) continue;
+          try {
+            const legacy = JSON.parse(window.localStorage.getItem(key) ?? "[]");
+            if (Array.isArray(legacy)) migrated.push(...legacy);
+          } catch { /* Ignore an unreadable legacy timeframe drawing set. */ }
+        }
+        parsed = migrated;
+      }
+      const valid = Array.isArray(parsed) ? parsed.filter((item) => item && typeof item.id === "string" && (item.kind === "trendline" || item.kind === "horizontal-line") && item.start && item.end && typeof item.start.time === "string" && typeof item.end.time === "string" && Number.isFinite(item.start.price) && Number.isFinite(item.end.price)) : [];
+      setDrawings(valid.filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index));
     } catch { setDrawings([]); }
     loadedDrawingScope.current = drawingScope;
   }, [drawingScope]);
