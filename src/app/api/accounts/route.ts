@@ -8,7 +8,7 @@ export async function GET() {
 
   const accounts = await prisma.account.findMany({
     where: { userId: user.id, mode: "EXAM" },
-    include: { challenge: { select: { id: true, title: true } } },
+    include: { challenge: { select: { id: true, title: true, hideTimeframe: true } } },
     orderBy: { updatedAt: "desc" },
     take: 50,
   });
@@ -22,6 +22,7 @@ export async function GET() {
       balance: account.balance.toString(),
       equity: account.equity.toString(),
       replayCursor: account.replayCursor,
+      replayTimeframe: account.challenge?.hideTimeframe ? null : account.replayTimeframe,
       updatedAt: account.updatedAt.toISOString(),
     })),
   });
