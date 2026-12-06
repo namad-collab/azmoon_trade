@@ -1,130 +1,211 @@
 "use client";
 
-type CandlePoint = {
-  time: string;
-  open: string;
-  high: string;
-  low: string;
-  close: string;
-};
+import { useEffect, useMemo, useRef, useState } from "react";
 
-type TradeOverlay = {
-  id: string;
-  side: "LONG" | "SHORT";
-  entryPrice: string;
-  stopLoss: string | null;
-  takeProfit: string | null;
-};
+type CandlePoint = { time: string; open: string; high: string; low: string; close: string; volume?: string | null };
+type TradeOverlay = { id: string; side: "LONG" | "SHORT"; entryPrice: string; stopLoss: string | null; takeProfit: string | null; quantity?: string };
+type DrawTool = "cursor" | "sl" | "tp" | "risk-reward";
+
+const colors = { bg: "#0b1324", grid: "#23334c", text: "#91a1bb", up: "#20b88a", down: "#e45d6d", entry: "#6da8ff", sl: "#ef6878", tp: "#24c79a" };
 
 export default function CandlestickChart({
-  candles,
-  trades = [],
+  candles, trades = [], side = "LONG", stopLoss = "", takeProfit = "",
+  onSetStopLoss, onSetTakeProfit,
 }: {
   candles: CandlePoint[];
   trades?: TradeOverlay[];
+  side?: "LONG" | "SHORT";
+  stopLoss?: string;
+  takeProfit?: string;
+  onSetStopLoss?: (value: string) => void;
+  onSetTakeProfit?: (value: string) => void;
 }) {
-  if (candles.length === 0) {
-    return <div style={{ color: "#91a1bb", background: "#0b1324", borderRadius: 12, padding: 18 }}>پس از دریافت کندل‌ها، نمودار در این بخش نمایش داده می‌شود.</div>;
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [tool, setTool] = useState<DrawTool>("cursor");
+  const [visibleCount, setVisibleCount] = useState(60);
+  const [offset, setOffset] = useState(0);
+  const [crosshair, setCrosshair] = useState<{ x: number; y: number } | null>(null);
+  const [rrFirst, setRrFirst] = useState<number | null>(null);
+  const [size, setSize] = useState({ width: 900, height: 460 });
+  const drag = useRef<{ x: number; offset: number } | null>(null);
+
+  const visible = useMemo(() => {
+    const end = Math.max(0, candles.length - offset);
+    const start = Math.max(0, end - visibleCount);
+    return candles.slice(start, end);
+  }, [candles, visibleCount, offset]);
+
+  useEffect(() => {
+    if (!wrapRef.current) return;
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect) setSize({ width: Math.max(320, rect.width), height: 460 });
+    });
+    observer.observe(wrapRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const entry = candles.length ? Number(candles[candles.length - 1].close) : null;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(size.width * dpr);
+    canvas.height = Math.round(size.height * dpr);
+    canvas.style.width = size.width + "px";
+    canvas.style.height = size.height + "px";
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.scale(dpr, dpr);
+    const w = size.width, h = size.height;
+    const left = 12, right = 92, top = 18, bottom = 54, volumeH = 64;
+    const plotRight = w - right, plotBottom = h - bottom - volumeH;
+    const plotW = plotRight - left, plotH = plotBottom - top;
+    ctx.fillStyle = colors.bg; ctx.fillRect(0, 0, w, h);
+    if (!visible.length) {
+      ctx.fillStyle = colors.text; ctx.font = "14px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("برای شروع Replay، یک کندل دریافت کنید", w / 2, h / 2);
+      return;
+    }
+    const allPrices = visible.flatMap(c => [Number(c.high), Number(c.low)]);
+    const overlays = trades.flatMap(t => [Number(t.entryPrice), t.stopLoss ? Number(t.stopLoss) : NaN, t.takeProfit ? Number(t.takeProfit) : NaN]);
+    const preview = [Number(stopLoss), Number(takeProfit)].filter(v => Number.isFinite(v) && v > 0);
+    const values = [...allPrices, ...overlays, ...preview].filter(v => Number.isFinite(v) && v > 0);
+    let min = Math.min(...values), max = Math.max(...values);
+    const pad = (max - min || max * 0.002 || 1) * 0.08;
+    min = Math.max(Number.MIN_VALUE, min - pad); max += pad;
+    const range = max - min || 1;
+    const y = (price: number) => top + (max - price) / range * plotH;
+    const slot = plotW / Math.max(visible.length, 1);
+    const bodyW = Math.max(2, Math.min(14, slot * 0.68));
+
+    ctx.font = "11px sans-serif"; ctx.textAlign = "left"; ctx.fillStyle = colors.text;
+    for (let i = 0; i <= 5; i++) {
+      const price = max - range * i / 5, py = y(price);
+      ctx.strokeStyle = colors.grid; ctx.setLineDash([3, 5]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(left, py); ctx.lineTo(plotRight, py); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillText(price.toFixed(5), plotRight + 8, py + 4);
+    }
+
+    const maxVolume = Math.max(1, ...visible.map(c => Number(c.volume ?? 0)));
+    visible.forEach((c, i) => {
+      const x = left + slot * (i + 0.5), o = Number(c.open), cl = Number(c.close), hi = Number(c.high), lo = Number(c.low);
+      const up = cl >= o, color = up ? colors.up : colors.down;
+      ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(x, y(hi)); ctx.lineTo(x, y(lo)); ctx.stroke();
+      const by = y(Math.max(o, cl)), bh = Math.max(1.5, Math.abs(y(o) - y(cl)));
+      ctx.fillRect(x - bodyW / 2, by, bodyW, bh);
+      const vh = Number(c.volume ?? 0) / maxVolume * (volumeH - 12);
+      ctx.globalAlpha = 0.42; ctx.fillRect(x - bodyW / 2, h - bottom + 7 + (volumeH - 12 - vh), bodyW, vh); ctx.globalAlpha = 1;
+    });
+
+    const line = (price: number, color: string, label: string, dashed = true) => {
+      if (!Number.isFinite(price) || price < min || price > max) return;
+      const py = y(price);
+      ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.setLineDash(dashed ? [6, 4] : []);
+      ctx.beginPath(); ctx.moveTo(left, py); ctx.lineTo(plotRight, py); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = color; ctx.fillRect(plotRight + 2, py - 10, right - 5, 20);
+      ctx.fillStyle = "#07111f"; ctx.font = "bold 10px sans-serif"; ctx.fillText(label + " " + price.toFixed(5), plotRight + 6, py + 3);
+    };
+    trades.forEach(t => {
+      line(Number(t.entryPrice), colors.entry, t.side);
+      if (t.stopLoss) line(Number(t.stopLoss), colors.sl, "SL");
+      if (t.takeProfit) line(Number(t.takeProfit), colors.tp, "TP");
+    });
+
+    if (entry !== null) {
+      const sl = Number(stopLoss), tp = Number(takeProfit);
+      if (stopLoss && Number.isFinite(sl) && sl > 0) line(sl, colors.sl, "SL پیش‌نمایش");
+      if (takeProfit && Number.isFinite(tp) && tp > 0) line(tp, colors.tp, "TP پیش‌نمایش");
+      if (stopLoss && takeProfit && sl > 0 && tp > 0 && entry > min && entry < max) {
+        const yEntry = y(entry), ySl = y(sl), yTp = y(tp);
+        ctx.globalAlpha = 0.12; ctx.fillStyle = side === "LONG" ? colors.sl : colors.tp;
+        ctx.fillRect(left + 3, Math.min(yEntry, ySl), Math.max(8, plotW * 0.18), Math.abs(yEntry - ySl));
+        ctx.fillStyle = side === "LONG" ? colors.tp : colors.sl;
+        ctx.fillRect(left + 3, Math.min(yEntry, yTp), Math.max(8, plotW * 0.18), Math.abs(yEntry - yTp));
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    ctx.fillStyle = colors.text; ctx.font = "10px sans-serif"; ctx.textAlign = "center";
+    [0, Math.floor((visible.length - 1) / 2), visible.length - 1].filter((v, i, a) => a.indexOf(v) === i).forEach(i => {
+      const label = new Date(visible[i].time).toLocaleString("fa-IR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+      ctx.fillText(label, left + slot * (i + 0.5), h - 18);
+    });
+    ctx.textAlign = "left"; ctx.fillText("VOL", left, h - bottom + 10);
+    if (crosshair && crosshair.x >= left && crosshair.x <= plotRight && crosshair.y >= top && crosshair.y <= plotBottom) {
+      ctx.strokeStyle = "#a9b8d0"; ctx.setLineDash([3, 4]);
+      ctx.beginPath(); ctx.moveTo(crosshair.x, top); ctx.lineTo(crosshair.x, plotBottom); ctx.moveTo(left, crosshair.y); ctx.lineTo(plotRight, crosshair.y); ctx.stroke(); ctx.setLineDash([]);
+      const price = max - ((crosshair.y - top) / plotH) * range;
+      ctx.fillStyle = "#dce7f8"; ctx.fillText(price.toFixed(5), plotRight + 8, crosshair.y - 5);
+    }
+  }, [visible, trades, size, stopLoss, takeProfit, side, entry, crosshair]);
+
+  function priceAt(clientY: number) {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect || !visible.length) return null;
+    const top = 18, bottom = 54, volumeH = 64, plotBottom = size.height - bottom - volumeH;
+    const values = visible.flatMap(c => [Number(c.high), Number(c.low)]);
+    const overlays = trades.flatMap(t => [Number(t.entryPrice), t.stopLoss ? Number(t.stopLoss) : NaN, t.takeProfit ? Number(t.takeProfit) : NaN]);
+    const preview = [Number(stopLoss), Number(takeProfit)].filter(v => Number.isFinite(v) && v > 0);
+    const all = [...values, ...overlays, ...preview].filter(v => Number.isFinite(v) && v > 0);
+    let min = Math.min(...all), max = Math.max(...all); const pad = (max - min || max * 0.002 || 1) * 0.08;
+    min = Math.max(Number.MIN_VALUE, min - pad); max += pad;
+    const y = (clientY - rect.top) * (size.height / rect.height);
+    if (y < top || y > plotBottom) return null;
+    return max - ((y - top) / (plotBottom - top)) * (max - min);
   }
 
-  const levels = trades.flatMap((trade) => [
-    Number(trade.entryPrice),
-    ...(trade.stopLoss ? [Number(trade.stopLoss)] : []),
-    ...(trade.takeProfit ? [Number(trade.takeProfit)] : []),
-  ]).filter(Number.isFinite);
-  const values = [...candles.flatMap((candle) => [Number(candle.high), Number(candle.low)]), ...levels];
-  const maximum = Math.max(...values);
-  const minimum = Math.min(...values);
-  const padding = (maximum - minimum || 1) * 0.06;
-  const upper = maximum + padding;
-  const lower = Math.max(Number.MIN_VALUE, minimum - padding);
-  const range = upper - lower || 1;
-  const width = 1000;
-  const height = 430;
-  const left = 18;
-  const right = 104;
-  const top = 18;
-  const bottom = 38;
-  const plotWidth = width - left - right;
-  const plotHeight = height - top - bottom;
-  const step = plotWidth / Math.max(candles.length, 1);
-  const bodyWidth = Math.max(2, Math.min(13, step * 0.62));
-  const y = (price: number) => top + ((upper - price) / range) * plotHeight;
-  const ticks = Array.from({ length: 6 }, (_, index) => upper - (range * index) / 5);
-  const formatPrice = (value: number) => value.toFixed(5);
+  function handlePointerDown(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (tool === "cursor") { drag.current = { x: event.clientX, offset }; event.currentTarget.setPointerCapture(event.pointerId); return; }
+    const price = priceAt(event.clientY);
+    if (price === null || price <= 0) return;
+    const value = price.toFixed(5);
+    if (tool === "sl") { onSetStopLoss?.(value); setTool("cursor"); }
+    else if (tool === "tp") { onSetTakeProfit?.(value); setTool("cursor"); }
+    else if (tool === "risk-reward") {
+      if (rrFirst === null) { setRrFirst(price); onSetStopLoss?.(value); }
+      else { onSetTakeProfit?.(value); setRrFirst(null); setTool("cursor"); }
+    }
+  }
+
+  function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setCrosshair({ x: event.clientX - rect.left, y: event.clientY - rect.top });
+    if (drag.current) {
+      const delta = Math.round((event.clientX - drag.current.x) / 9);
+      setOffset(Math.max(0, Math.min(Math.max(0, candles.length - 1), drag.current.offset + delta)));
+    }
+  }
 
   return (
-    <div style={{ background: "#0b1324", border: "1px solid #263650", borderRadius: 12, padding: 8, overflow: "hidden" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", color: "#91a1bb", fontSize: 11, padding: "5px 8px 10px" }}>
-        <span>Replay · کندل‌های قابل مشاهده: {candles.length}</span>
-        <span>قیمت ورود: بسته‌شدن آخرین کندل قابل مشاهده</span>
+    <div ref={wrapRef} style={{ background: colors.bg, border: "1px solid #263650", borderRadius: 12, padding: 8, overflow: "hidden" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "5px 5px 10px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {([
+            ["cursor", "نشانگر"],
+            ["sl", "رسم حد ضرر"],
+            ["tp", "رسم حد سود"],
+            ["risk-reward", "ریسک/بازده"],
+          ] as [DrawTool, string][]).map(([value, label]) => (
+            <button key={value} type="button" onClick={() => { setTool(value); setRrFirst(null); }} style={{ background: tool === value ? "#28518b" : "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "6px 9px", cursor: "pointer", fontSize: 11 }}>{label}</button>
+          ))}
+        </div>
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <button type="button" onClick={() => setVisibleCount(v => Math.min(250, v + 10))} style={{ background: "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "5px 9px" }}>−</button>
+          <span style={{ color: colors.text, fontSize: 11 }}>{visible.length} کندل</span>
+          <button type="button" onClick={() => setVisibleCount(v => Math.max(12, v - 10))} style={{ background: "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "5px 9px" }}>+</button>
+          <button type="button" onClick={() => { setOffset(0); setVisibleCount(60); }} style={{ background: "#17243a", color: "#dce7f8", border: "1px solid #344863", borderRadius: 7, padding: "5px 9px", fontSize: 11 }}>آخرین قیمت</button>
+        </div>
       </div>
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label="نمودار کندل‌های تاریخی همراه با خطوط ورود، حد ضرر و حد سود"
-        style={{ display: "block", width: "100%", height: "auto", background: "#0b1324" }}
-      >
-        {ticks.map((tick, index) => (
-          <g key={index}>
-            <line x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} stroke="#263650" strokeDasharray="3 6" />
-            <text x={width - right + 8} y={y(tick) + 4} fill="#9aabc5" fontSize="12">{formatPrice(tick)}</text>
-          </g>
-        ))}
-        {candles.map((candle, index) => {
-          const open = Number(candle.open);
-          const close = Number(candle.close);
-          const high = Number(candle.high);
-          const low = Number(candle.low);
-          const bullish = close >= open;
-          const color = bullish ? "#20b88a" : "#e45d6d";
-          const x = left + step * index + step / 2;
-          const bodyTop = y(Math.max(open, close));
-          const bodyBottom = y(Math.min(open, close));
-          return (
-            <g key={candle.time + index}>
-              <line x1={x} x2={x} y1={y(high)} y2={y(low)} stroke={color} strokeWidth="1.4" />
-              <rect x={x - bodyWidth / 2} y={bodyTop} width={bodyWidth} height={Math.max(1.5, bodyBottom - bodyTop)} rx="1" fill={color} />
-            </g>
-          );
-        })}
-        {trades.map((trade) => {
-          const drawLevel = (value: string | null, color: string, label: string, dash: string) => {
-            if (!value) return null;
-            const price = Number(value);
-            if (!Number.isFinite(price) || price < lower || price > upper) return null;
-            const lineY = y(price);
-            return (
-              <g key={trade.id + label}>
-                <line x1={left} x2={width - right} y1={lineY} y2={lineY} stroke={color} strokeWidth="1.5" strokeDasharray={dash} />
-                <rect x={width - right + 2} y={lineY - 10} width={right - 5} height={20} rx="3" fill={color} />
-                <text x={width - right + 7} y={lineY + 4} fill="#07111f" fontSize="11" fontWeight="700">{label} {formatPrice(price)}</text>
-              </g>
-            );
-          };
-          return (
-            <g key={trade.id}>
-              {drawLevel(trade.entryPrice, "#6da8ff", trade.side === "LONG" ? "LONG" : "SHORT", "5 4")}
-              {drawLevel(trade.stopLoss, "#ef6878", "SL", "4 3")}
-              {drawLevel(trade.takeProfit, "#24c79a", "TP", "4 3")}
-            </g>
-          );
-        })}
-        {[0, Math.floor((candles.length - 1) / 2), candles.length - 1]
-          .filter((value, index, all) => all.indexOf(value) === index)
-          .map((index) => {
-            const label = new Date(candles[index].time).toLocaleString("fa-IR", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
-            const x = left + step * index + step / 2;
-            return <text key={index} x={x} y={height - 10} fill="#9aabc5" fontSize="11" textAnchor="middle">{label}</text>;
-          })}
-      </svg>
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", justifyContent: "center", color: "#9aabc5", fontSize: 11, padding: "7px 0 3px" }}>
-        <span><span style={{ color: "#20b88a" }}>●</span> کندل صعودی</span>
-        <span><span style={{ color: "#e45d6d" }}>●</span> کندل نزولی</span>
-        {trades.length > 0 && <span><span style={{ color: "#6da8ff" }}>━</span> ورود</span>}
-        {trades.some((trade) => trade.stopLoss) && <span><span style={{ color: "#ef6878" }}>┄</span> حد ضرر</span>}
-        {trades.some((trade) => trade.takeProfit) && <span><span style={{ color: "#24c79a" }}>┄</span> حد سود</span>}
+      {tool !== "cursor" && <div style={{ color: "#e6c27b", fontSize: 11, padding: "0 6px 6px" }}>{tool === "risk-reward" ? rrFirst === null ? "روی نمودار قیمت حد ضرر را انتخاب کنید؛ سپس قیمت حد سود را انتخاب کنید." : "اکنون قیمت حد سود را انتخاب کنید." : "روی نمودار کلیک کنید تا سطح انتخاب‌شده ثبت شود."}</div>}
+      <canvas ref={canvasRef} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={() => { drag.current = null; }} onPointerLeave={() => { setCrosshair(null); drag.current = null; }} onWheel={(event) => { event.preventDefault(); setVisibleCount(v => Math.max(12, Math.min(250, v + (event.deltaY > 0 ? 5 : -5)))); }} style={{ display: "block", maxWidth: "100%", cursor: tool === "cursor" ? "crosshair" : "copy", touchAction: "none" }} aria-label="نمودار کندل تعاملی با ابزارهای رسم حد ضرر و حد سود" />
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "center", color: colors.text, fontSize: 11, padding: "7px 0 3px" }}>
+        <span style={{ color: colors.up }}>● صعودی</span><span style={{ color: colors.down }}>● نزولی</span><span style={{ color: colors.entry }}>━ ورود</span><span style={{ color: colors.sl }}>━ حد ضرر</span><span style={{ color: colors.tp }}>━ حد سود</span>
       </div>
+      <div style={{ color: "#71839f", fontSize: 10, textAlign: "center", paddingTop: 4 }}>قیمت اجرای سفارش بازار = بسته‌شدن آخرین کندل قابل مشاهده؛ کندل‌های آینده نمایش داده نمی‌شوند.</div>
     </div>
   );
 }
