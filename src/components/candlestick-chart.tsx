@@ -233,7 +233,7 @@ export default function CandlestickChart({
     }
 
     renderedTrades.forEach(t => {
-      const openedIndex = t.openedAt ? visible.findIndex((candle) => candle.time === t.openedAt) : -1;
+      const openedIndex = t.openedAt ? nearestVisibleIndex(t.openedAt) : -1;
       const xStart = openedIndex >= 0 ? left + slot * (openedIndex + 0.5) : left;
       line(Number(t.entryPrice), colors.entry, t.side, true, xStart);
       if (t.stopLoss) line(Number(t.stopLoss), colors.sl, "SL", true, xStart);
