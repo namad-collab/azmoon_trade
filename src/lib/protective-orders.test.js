@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateProtectiveOrder } from "./protective-orders.js";
+import { evaluateProtectiveOrder, validateProtectiveOrderLevels } from "./protective-orders.js";
 
 const candle = { open: "100", high: "106", low: "94" };
 
@@ -41,4 +41,11 @@ test("favorable gaps fill target orders at the candle open", () => {
 test("uses exact decimal comparisons and rejects inconsistent candles", () => {
   assert.equal(evaluateProtectiveOrder({ side: "LONG", open: "1.0000000001", high: "1.0000000003", low: "1.0000000000", stopLoss: "1.0000000002", takeProfit: null }).reason, "STOP_LOSS");
   assert.throws(() => evaluateProtectiveOrder({ side: "LONG", open: "100", high: "99", low: "98", stopLoss: "95", takeProfit: null }), /inconsistent/);
+});
+
+test("validates LONG and SHORT protective levels with exact decimals", () => {
+  assert.equal(validateProtectiveOrderLevels({ side: "LONG", entryPrice: "1.0000000002", stopLoss: "1.0000000001", takeProfit: "1.0000000003" }), true);
+  assert.equal(validateProtectiveOrderLevels({ side: "SHORT", entryPrice: "1.0000000002", stopLoss: "1.0000000003", takeProfit: "1.0000000001" }), true);
+  assert.throws(() => validateProtectiveOrderLevels({ side: "LONG", entryPrice: "1.0000000002", stopLoss: "1.0000000003", takeProfit: null }), /stopLoss/);
+  assert.throws(() => validateProtectiveOrderLevels({ side: "SHORT", entryPrice: "1.0000000002", stopLoss: null, takeProfit: "1.0000000003" }), /takeProfit/);
 });
