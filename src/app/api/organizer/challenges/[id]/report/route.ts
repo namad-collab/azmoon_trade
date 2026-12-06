@@ -89,7 +89,7 @@ export async function GET(
             entityId: { in: accountIds },
           },
           select: { entityId: true, action: true, metadata: true, createdAt: true },
-          orderBy: { createdAt: "asc" },
+          orderBy: { createdAt: "desc" },
           take: 5000,
         })
       : [];
@@ -130,7 +130,7 @@ export async function GET(
           ? metadata.breachedRules.filter((item): item is string => typeof item === "string")
           : [];
         return breachedRules.map((rule) => ({ rule, at: log.createdAt.toISOString() }));
-      });
+      }).sort((a, b) => a.at.localeCompare(b.at));
       return {
         participantId: participant.id,
         accountId: account.id,
