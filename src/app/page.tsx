@@ -32,6 +32,8 @@ type Trade = {
   side: "LONG" | "SHORT";
   quantity: string;
   entryPrice: string;
+  stopLoss: string | null;
+  takeProfit: string | null;
   exitPrice: string | null;
   status: "OPEN" | "CLOSED" | "CANCELLED";
   realizedPnl: string | null;
@@ -125,6 +127,8 @@ export default function Home() {
   const [display, setDisplay] = useState<{ symbol: string | null; timeframe: string | null; priceScaleHidden?: boolean } | null>(null);
   const [side, setSide] = useState<"LONG" | "SHORT">("LONG");
   const [quantity, setQuantity] = useState("1");
+  const [stopLoss, setStopLoss] = useState("");
+  const [takeProfit, setTakeProfit] = useState("");
   const [leaderboardId, setLeaderboardId] = useState("");
   const [leaderboardTitle, setLeaderboardTitle] = useState("");
   const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
@@ -308,10 +312,12 @@ export default function Home() {
     try {
       await api(`/api/accounts/${accountId}/trades/open`, {
         method: "POST",
-        body: JSON.stringify({ side, quantity }),
+        body: JSON.stringify({ side, quantity, stopLoss: stopLoss.trim() || null, takeProfit: takeProfit.trim() || null }),
       });
       await refreshTrades();
-      setNotice("موقعیت شبیه‌سازی‌شده ثبت شد.");
+      setStopLoss("");
+      setTakeProfit("");
+      setNotice("موقعیت شبیه‌سازی‌شده در قیمت بسته‌شدن آخرین کندل قابل مشاهده ثبت شد.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "ثبت موقعیت انجام نشد.");
     } finally {
@@ -581,7 +587,7 @@ export default function Home() {
 
                 <div style={{ marginTop: 18 }}>
                   <h3>نمودار کندل</h3>
-                  <CandlestickChart candles={candles} />
+                  <CandlestickChart candles={candles} trades={trades.filter((trade) => trade.status === "OPEN")} />
                   <h3 style={{ marginTop: 18 }}>جدول کندل‌های اخیر</h3>
                   {candles.length === 0 ? <p style={{ color: "#91a1bb" }}>برای مشاهدهٔ داده‌ها، کندل بعدی را دریافت کنید.</p> : (
                     <div style={{ overflowX: "auto" }}>
@@ -615,8 +621,14 @@ export default function Home() {
                     <label style={{ display: "block", marginTop: 12 }}>حجم
                       <input value={quantity} onChange={(e) => setQuantity(e.target.value)} required inputMode="decimal" style={inputStyle} />
                     </label>
+                    <label style={{ display: "block", marginTop: 12 }}>حد ضرر (اختیاری)
+                      <input value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} inputMode="decimal" placeholder="قیمت SL" style={inputStyle} />
+                    </label>
+                    <label style={{ display: "block", marginTop: 12 }}>حد سود (اختیاری)
+                      <input value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} inputMode="decimal" placeholder="قیمت TP" style={inputStyle} />
+                    </label>
                     <button type="submit" disabled={busy || account?.status !== "ACTIVE" || !account?.replayCursor} style={{ ...buttonStyle, width: "100%", marginTop: 14 }}>بازکردن موقعیت</button>
-                    <p style={{ color: "#7f91ad", fontSize: 11, lineHeight: 1.8 }}>قیمت ورود از آخرین کندل مشاهده‌شده دریافت می‌شود؛ این نسخه کارمزد، اهرم و حدضرر/حدسود خودکار را شبیه‌سازی نمی‌کند.</p>
+                    <p style={{ color: "#7f91ad", fontSize: 11, lineHeight: 1.8 }}>قیمت ورود دقیقاً برابر بسته‌شدن آخرین کندل قابل مشاهده است. SL و TP با محدودهٔ High/Low کندل‌های بعدی بررسی می‌شوند؛ اگر هر دو در یک کندل لمس شوند، حد ضرر اولویت دارد.</p>
                   </form>
 
                   <div style={{ background: "#0b1324", borderRadius: 12, padding: 15 }}>
