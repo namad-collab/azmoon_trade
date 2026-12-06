@@ -102,3 +102,10 @@ Important boundaries:
 - A production Docker image and single-server Compose profile are provided in `Dockerfile` and `deploy/`. PostgreSQL is private to the Compose network; Caddy terminates HTTPS. The app container applies Prisma migrations before starting. Configure real secrets and DNS as described in [deploy/README.md](deploy/README.md); do not commit `.env.production`.
 - Never send future market candles or hidden exam metadata to a participant browser. Server must own replay cursor, fills, risk checks and leaderboard calculations.
 - Use HTTPS and a strong unique JWT secret in production.
+
+
+## Interactive replay chart (initial professional chart layer)
+
+The participant chart now uses a responsive canvas renderer with a TradingView-inspired dark trading layout. It displays historical candles and volume, price-axis grid labels, a crosshair, horizontal pan through the visible replay window, zoom controls, and active trade entry/stop-loss/take-profit levels. Drawing tools let the participant click the chart to populate stop-loss and take-profit prices, including a two-click risk/reward workflow that previews risk and reward zones against the last visible candle close. These controls are presentation and order-entry aids; the server remains authoritative for execution price, protective-level validation, risk checks, and replay-triggered exits. Market orders execute at the close of the latest candle already revealed by Replay, never at a future candle price.
+
+This is an incremental chart foundation, not a claim of full TradingView feature parity. Persistent drawing objects, drag-to-adjust order lines, full indicator catalog, multi-pane layouts, and deeper replay navigation remain future work.
