@@ -162,7 +162,10 @@ export default function OrganizerReports() {
               const max = values.length ? Math.max(...values) : 1;
               const range = max - min || 1;
               const line = values.map((value, index) => ((index / Math.max(1, values.length - 1)) * 600) + "," + (150 - ((value - min) / range) * 125)).join(" ");
-              return points.length ? <svg viewBox="0 0 600 170" style={{ width: "100%", height: "auto" }} role="img" aria-label="منحنی Equity"><line x1="0" y1="150" x2="600" y2="150" stroke="#34435e" /><polyline points={line} fill="none" stroke="#55a6ff" strokeWidth="2.5" /></svg> : <p style={{ color: "#91a1bb", fontSize: 12 }}>هنوز معامله بسته‌شده‌ای وجود ندارد.</p>;
+              const drawdowns = points.map((point) => Number(point.drawdown));
+              const drawdownMax = Math.max(1, ...drawdowns);
+              const drawdownLine = drawdowns.map((value, index) => ((index / Math.max(1, drawdowns.length - 1)) * 600) + "," + (20 + (value / drawdownMax) * 125)).join(" ");
+              return points.length ? <><svg viewBox="0 0 600 170" style={{ width: "100%", height: "auto" }} role="img" aria-label="منحنی Equity"><line x1="0" y1="150" x2="600" y2="150" stroke="#34435e" /><polyline points={line} fill="none" stroke="#55a6ff" strokeWidth="2.5" /></svg><div style={{ color: "#91a1bb", fontSize: 11, marginTop: 10 }}>Drawdown (افت از قله)</div><svg viewBox="0 0 600 170" style={{ width: "100%", height: "auto" }} role="img" aria-label="نمودار افت سرمایه"><line x1="0" y1="20" x2="600" y2="20" stroke="#34435e" /><polyline points={drawdownLine} fill="none" stroke="#e3a34b" strokeWidth="2.5" /></svg></> : <p style={{ color: "#91a1bb", fontSize: 12 }}>هنوز معامله بسته‌شده‌ای وجود ندارد.</p>;
             })()}
           </div>
           <div style={{ marginTop: 12, background: "#0b1324", borderRadius: 10, padding: 12 }}>
