@@ -291,12 +291,16 @@ export default function Home() {
         account: Account;
         risk: Risk;
         display: { symbol: string | null; timeframe: string | null; priceScaleHidden?: boolean };
+        triggeredOrders: Array<{ tradeId: string; reason: "STOP_LOSS" | "TAKE_PROFIT"; exitPrice: string; realizedPnl: string }>;
       }>(`/api/accounts/${accountId}/replay/step`, { method: "POST", body: "{}" });
       setCandles((current) => [...current, data.candle].slice(-40));
       setAccount(data.account);
       setRisk(data.risk);
       setDisplay(data.display);
       await refreshTrades();
+      if (data.triggeredOrders.length > 0) {
+        setNotice(data.triggeredOrders.map((item) => (item.reason === "STOP_LOSS" ? "حد ضرر" : "حد سود") + " فعال شد؛ خروج " + item.exitPrice + "، نتیجه " + item.realizedPnl).join(" | "));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "دریافت کندل انجام نشد.");
     } finally {
@@ -387,6 +391,12 @@ export default function Home() {
   }
 
   const joinedChallengeIds = new Set(accounts.map((item) => item.challengeId).filter(Boolean));
+  const entryPreview = candles.length ? Number(candles[candles.length - 1].close) : null;
+  const quantityPreview = Number(quantity);
+  const stopDistance = stopLoss.trim() && entryPreview !== null ? Math.abs(entryPreview - Number(stopLoss)) : null;
+  const targetDistance = takeProfit.trim() && entryPreview !== null ? Math.abs(Number(takeProfit) - entryPreview) : null;
+  const riskRewardPreview = stopDistance && targetDistance ? targetDistance / stopDistance : null;
+  const cashRiskPreview = stopDistance !== null ? stopDistance * quantityPreview : null;
 
   return (
     <main style={{ maxWidth: 1180, margin: "0 auto", padding: "30px 18px 70px" }}>
@@ -627,6 +637,13 @@ export default function Home() {
                     <label style={{ display: "block", marginTop: 12 }}>حد سود (اختیاری)
                       <input value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} inputMode="decimal" placeholder="قیمت TP" style={inputStyle} />
                     </label>
+                    {entryPreview !== null && (
+                      <div style={{ color: "#a9b8d0", background: "#121b30", borderRadius: 8, padding: 10, marginTop: 12, fontSize: 12, lineHeight: 1.9 }}>
+                        <div>قیمت ورود مرجع: {entryPreview}</div>
+                        {cashRiskPreview !== null && <div>ریسک تقریبی بر اساس حجم: {cashRiskPreview.toFixed(2)}</div>}
+                        {riskRewardPreview !== null && Number.isFinite(riskRewardPreview) && <div>نسبت ریسک به بازده: 1 : {riskRewardPreview.toFixed(2)}</div>}
+                      </div>
+                    )}
                     <button type="submit" disabled={busy || account?.status !== "ACTIVE" || !account?.replayCursor} style={{ ...buttonStyle, width: "100%", marginTop: 14 }}>بازکردن موقعیت</button>
                     <p style={{ color: "#7f91ad", fontSize: 11, lineHeight: 1.8 }}>قیمت ورود دقیقاً برابر بسته‌شدن آخرین کندل قابل مشاهده است. SL و TP با محدودهٔ High/Low کندل‌های بعدی بررسی می‌شوند؛ اگر هر دو در یک کندل لمس شوند، حد ضرر اولویت دارد.</p>
                   </form>
@@ -642,6 +659,7 @@ export default function Home() {
                               <span style={{ color: trade.status === "OPEN" ? "#e6c27b" : "#91a1bb" }}>{trade.status}</span>
                             </div>
                             <div style={{ color: "#a9b8d0", fontSize: 12, marginTop: 5 }}>ورود: {trade.entryPrice} | خروج: {trade.exitPrice ?? "—"}</div>
+                            <div style={{ color: "#a9b8d0", fontSize: 12, marginTop: 4 }}>SL: {trade.stopLoss ?? "—"} | TP: {trade.takeProfit ?? "—"}</div>
                             <div style={{ color: "#a9b8d0", fontSize: 12, marginTop: 4 }}>سود/زیان: {trade.status === "OPEN" ? trade.unrealizedPnl ?? "—" : trade.realizedPnl ?? "—"}</div>
                             {trade.status === "OPEN" && (
                               <button onClick={() => closeTrade(trade.id)} disabled={busy || account?.status !== "ACTIVE"} style={{ ...buttonStyle, background: "#8b3947", padding: "7px 11px", marginTop: 8 }}>بستن موقعیت</button>
